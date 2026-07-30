@@ -34,7 +34,7 @@ def test_package_exposes_intentional_public_api() -> None:
     }
 
     assert set(metrics.__all__) == metric_names
-    optimizer_names = {"sgd"}
+    optimizer_names = {"init_momentum_sgd", "momentum_sgd", "sgd"}
 
     assert set(optimizers.__all__) == optimizer_names
     model_names = {"DenseConfig", "init_mlp", "mlp"}

@@ -143,16 +143,39 @@ arithmetic. Metric application is pure, stateless, and compatible with
 
 ## Optimizers
 
-Optimizers use the explicit `microannima.optimizers` namespace. The initial
+Optimizers use the explicit `microannima.optimizers` namespace. The stateless
 `optimizers.sgd(parameters, gradients, learning_rate)` function performs exactly
-one pure update, `parameter - learning_rate * gradient`, with no optimizer state,
-schedule, mutation, or hidden state.
+one pure update, `parameter - learning_rate * gradient`.
 
-Parameter and gradient pytrees must have identical structures, including the
-same container types, keys, and `None` nodes. Every corresponding leaf pair must
-have exactly the same shape and both leaves must have real floating-point dtypes.
-The learning rate must have a real floating-point dtype and scalar shape. Empty
-pytrees are valid and return unchanged empty structures.
+Classical momentum SGD uses two functions and explicit state threading:
+
+- `optimizers.init_momentum_sgd(parameters)` returns the raw velocity pytree,
+  initialized with `jnp.zeros_like` for every parameter leaf.
+- `optimizers.momentum_sgd(parameters, gradients, state, learning_rate, momentum)`
+  returns `(updated_parameters, updated_state)` using exactly these equations for
+  each corresponding leaf:
+
+```text
+updated_state = momentum * state + gradient
+updated_parameter = parameter - learning_rate * updated_state
+```
+
+The state has no wrapper, metadata, step counter, or hidden mutable component.
+Callers must pass the returned state explicitly to the next update. Neither
+optimizer includes schedules, weight decay, Nesterov momentum, dampening, EMA
+normalization, batching, or training-loop behavior.
+
+For SGD, parameter and gradient pytrees must have identical structures. For
+momentum SGD, parameter, gradient, and state pytrees must all have identical
+structures, including the same container types, keys, and `None` nodes. Every
+corresponding numerical leaf must have exactly the same shape and a real
+floating-point dtype. Initialization applies the same dtype requirement to
+parameter leaves. `None` and empty pytrees preserve their structure.
+
+The learning rate must be a real floating-point scalar. Momentum must also be a
+real floating-point scalar. Concrete learning rates must be finite and greater
+than zero; concrete momentum values must be finite and satisfy
+`0 <= momentum < 1`.
 
 ```python
 import jax
@@ -166,19 +189,26 @@ gradients = {"weight": jnp.array([0.25, -0.5])}
 updated = optimizers.sgd(parameters, gradients, 0.1)
 compiled_update = jax.jit(optimizers.sgd)
 compiled_parameters = compiled_update(parameters, gradients, jnp.array(0.1))
+
+state = optimizers.init_momentum_sgd(parameters)
+updated, state = optimizers.momentum_sgd(parameters, gradients, state, 0.1, 0.9)
+updated, state = optimizers.momentum_sgd(updated, gradients, state, 0.1, 0.9)
 ```
 
-Each output leaf uses the dtype produced by native JAX arithmetic across its
-parameter, gradient, and learning-rate dtypes; mixed dtypes may therefore change
-the parameter leaf dtype. Parameter and gradient NaN or infinity values are not
-sanitized and propagate according to JAX arithmetic.
+Initialization preserves each parameter leaf dtype. Updates do not cast results
+back: velocity dtypes follow native JAX arithmetic across momentum, state, and
+gradient, while updated parameter dtypes follow native arithmetic across the
+parameter, learning rate, and updated velocity. Mixed dtypes may therefore change
+either output dtype. Numerical NaN or infinity values are not sanitized and
+propagate according to JAX arithmetic.
 
-Concrete learning rates are rejected unless positive and finite. Shape and dtype
-validation also runs while tracing, but a dynamically traced scalar value cannot
-raise an eager Python validation error without breaking ordinary `jax.jit` and
-autodiff use. Positive finite traced learning rates are therefore a caller
-precondition. The function remains pure and differentiable with respect to
-floating parameter, gradient, and learning-rate leaves.
+Structure, leaf-shape, and dtype validation remains active while tracing. A
+dynamically traced scalar value cannot raise an eager Python range-validation
+error without breaking ordinary `jax.jit` and autodiff use, so valid traced
+learning-rate and momentum values are caller preconditions. Both update functions
+are pure and support `jax.jit`. Momentum SGD remains differentiable through all
+floating parameters, gradients, state, learning rate, and momentum; pytree
+structure remains static under JAX transformations.
 
 ## Setup
 
