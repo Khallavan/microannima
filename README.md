@@ -2,7 +2,8 @@
 
 MicroANNima is an educational, domain-agnostic neural network microframework
 built on JAX. The project currently provides its package and backend-validation
-foundation, its complete initial activation set, and a functional Dense layer.
+foundation, its complete initial activation set, a functional Dense layer, and
+minimal functional MLP composition.
 
 ## Activations
 
@@ -51,6 +52,36 @@ kernel, bias = init_dense(jax.random.key(0), 3, 2)
 features = jnp.ones((4, 3))
 outputs = relu(dense(features, kernel, bias))
 ```
+
+## MLP Composition
+
+`DenseConfig` is an immutable layer description. Its activation runs immediately
+after that Dense layer, including the output layer; the default `identity`
+activation leaves the affine output unchanged.
+
+`init_mlp(key, in_features, layers, dtype=float32)` returns an explicit tuple of
+`(kernel, bias_or_none)` pairs. It deterministically splits the supplied key once
+per layer and keeps no hidden RNG or parameter state. `mlp(inputs, parameters,
+layers)` is a pure forward application.
+
+```python
+import jax
+import jax.numpy as jnp
+
+from microannima import DenseConfig, init_mlp, mlp, relu
+
+layers = (DenseConfig(8, relu), DenseConfig(1))
+parameters = init_mlp(jax.random.key(0), 3, layers)
+features = jnp.ones((4, 3))
+
+predictions = mlp(features, parameters, layers)
+compiled_apply = jax.jit(lambda params, values: mlp(values, params, layers))
+compiled_predictions = compiled_apply(parameters, features)
+```
+
+An empty layer tuple initializes to `()` and applies as array-converting identity.
+Configuration is static Python structure; numerical inputs and the explicit
+parameter tree remain compatible with `jax.jit`, `jax.vmap`, and autodiff.
 
 ## Setup
 
