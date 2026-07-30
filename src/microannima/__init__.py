@@ -2,7 +2,7 @@
 
 from importlib.metadata import version
 
-from microannima import metrics
+from microannima import metrics, optimizers
 from microannima.activations import (
     gelu,
     identity,
@@ -32,6 +32,7 @@ __all__ = [
     "mean_squared_error",
     "metrics",
     "mlp",
+    "optimizers",
     "relu",
     "sigmoid",
     "silu",

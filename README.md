@@ -3,7 +3,8 @@
 MicroANNima is an educational, domain-agnostic neural network microframework
 built on JAX. The project currently provides its package and backend-validation
 foundation, its complete initial activation set, a functional Dense layer, and
-minimal functional MLP composition, regression losses, and regression metrics.
+minimal functional MLP composition, regression losses, regression metrics, and
+stateless stochastic gradient descent.
 
 ## Activations
 
@@ -139,6 +140,45 @@ common floating promotion before subtraction, and reject complex or non-numeric
 inputs. NaN and infinity are not sanitized: they propagate according to JAX
 arithmetic. Metric application is pure, stateless, and compatible with
 `jax.jit` and per-example `jax.vmap`.
+
+## Optimizers
+
+Optimizers use the explicit `microannima.optimizers` namespace. The initial
+`optimizers.sgd(parameters, gradients, learning_rate)` function performs exactly
+one pure update, `parameter - learning_rate * gradient`, with no optimizer state,
+schedule, mutation, or hidden state.
+
+Parameter and gradient pytrees must have identical structures, including the
+same container types, keys, and `None` nodes. Every corresponding leaf pair must
+have exactly the same shape and both leaves must have real floating-point dtypes.
+The learning rate must have a real floating-point dtype and scalar shape. Empty
+pytrees are valid and return unchanged empty structures.
+
+```python
+import jax
+import jax.numpy as jnp
+
+from microannima import optimizers
+
+parameters = {"weight": jnp.array([1.0, -2.0])}
+gradients = {"weight": jnp.array([0.25, -0.5])}
+
+updated = optimizers.sgd(parameters, gradients, 0.1)
+compiled_update = jax.jit(optimizers.sgd)
+compiled_parameters = compiled_update(parameters, gradients, jnp.array(0.1))
+```
+
+Each output leaf uses the dtype produced by native JAX arithmetic across its
+parameter, gradient, and learning-rate dtypes; mixed dtypes may therefore change
+the parameter leaf dtype. Parameter and gradient NaN or infinity values are not
+sanitized and propagate according to JAX arithmetic.
+
+Concrete learning rates are rejected unless positive and finite. Shape and dtype
+validation also runs while tracing, but a dynamically traced scalar value cannot
+raise an eager Python validation error without breaking ordinary `jax.jit` and
+autodiff use. Positive finite traced learning rates are therefore a caller
+precondition. The function remains pure and differentiable with respect to
+floating parameter, gradient, and learning-rate leaves.
 
 ## Setup
 
