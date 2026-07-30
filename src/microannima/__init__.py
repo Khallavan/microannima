@@ -13,6 +13,7 @@ from microannima.activations import (
     tanh,
 )
 from microannima.layers import dense, init_dense
+from microannima.losses import mean_absolute_error, mean_squared_error
 from microannima.models import DenseConfig, init_mlp, mlp
 
 __version__ = version("microannima")
@@ -26,6 +27,8 @@ __all__ = [
     "init_dense",
     "init_mlp",
     "linear",
+    "mean_absolute_error",
+    "mean_squared_error",
     "mlp",
     "relu",
     "sigmoid",

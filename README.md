@@ -3,7 +3,7 @@
 MicroANNima is an educational, domain-agnostic neural network microframework
 built on JAX. The project currently provides its package and backend-validation
 foundation, its complete initial activation set, a functional Dense layer, and
-minimal functional MLP composition.
+minimal functional MLP composition and regression losses.
 
 ## Activations
 
@@ -82,6 +82,34 @@ compiled_predictions = compiled_apply(parameters, features)
 An empty layer tuple initializes to `()` and applies as array-converting identity.
 Configuration is static Python structure; numerical inputs and the explicit
 parameter tree remain compatible with `jax.jit`, `jax.vmap`, and autodiff.
+
+## Regression Losses
+
+`mean_squared_error(predictions, targets)` and
+`mean_absolute_error(predictions, targets)` compute a scalar mean across every
+input element. Predictions and targets must have exactly the same non-empty
+shape, so the losses never broadcast targets implicitly.
+
+Inputs may be real boolean, integer, or floating JAX-compatible values. Both
+operands are promoted to JAX's common floating result dtype before subtraction;
+complex and non-numeric values are rejected.
+
+```python
+import jax
+import jax.numpy as jnp
+
+from microannima import mean_absolute_error, mean_squared_error
+
+predictions = jnp.array([[1.0], [3.0]])
+targets = jnp.array([[0.0], [2.0]])
+
+mse = mean_squared_error(predictions, targets)
+mae = mean_absolute_error(predictions, targets)
+prediction_gradient = jax.grad(mean_squared_error)(predictions, targets)
+```
+
+Loss application is pure and has no parameters or hidden state. Both functions
+support `jax.jit`, per-example `jax.vmap`, and autodiff.
 
 ## Setup
 
