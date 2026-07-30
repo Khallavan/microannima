@@ -1,14 +1,14 @@
 from importlib.metadata import version
 
 import microannima
-from microannima import activations
+from microannima import activations, layers
 
 
 def test_package_exposes_distribution_version() -> None:
     assert microannima.__version__ == version("microannima")
 
 
-def test_package_exposes_intentional_activation_api() -> None:
+def test_package_exposes_intentional_public_api() -> None:
     activation_names = {
         "gelu",
         "identity",
@@ -21,6 +21,15 @@ def test_package_exposes_intentional_activation_api() -> None:
     }
 
     assert set(activations.__all__) == activation_names
-    assert set(microannima.__all__) == {"__version__", *activation_names}
+    layer_names = {"dense", "init_dense"}
+
+    assert set(layers.__all__) == layer_names
+    assert set(microannima.__all__) == {
+        "__version__",
+        *activation_names,
+        *layer_names,
+    }
     for name in activation_names:
         assert getattr(microannima, name) is getattr(activations, name)
+    for name in layer_names:
+        assert getattr(microannima, name) is getattr(layers, name)

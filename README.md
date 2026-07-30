@@ -2,7 +2,7 @@
 
 MicroANNima is an educational, domain-agnostic neural network microframework
 built on JAX. The project currently provides its package and backend-validation
-foundation plus its complete initial activation set.
+foundation, its complete initial activation set, and a functional Dense layer.
 
 ## Activations
 
@@ -29,6 +29,28 @@ exact_gelu = gelu(values, approximate=False)
 
 Activations accept real-valued inputs and preserve shape. Complex-valued inputs
 raise `TypeError`.
+
+## Dense
+
+`dense(inputs, kernel, bias=None)` applies an affine transform to the last input
+dimension. A kernel has shape `(in_features, out_features)`, an optional bias has
+shape `(out_features,)`, and inputs with shape `(..., in_features)` produce
+outputs with shape `(..., out_features)`.
+
+`init_dense(key, in_features, out_features, *, use_bias=True, dtype=float32)`
+returns a Glorot-uniform kernel and an optional zero bias. Initialization is
+deterministic for the same explicit JAX PRNG key and arguments.
+
+```python
+import jax
+import jax.numpy as jnp
+
+from microannima import dense, init_dense, relu
+
+kernel, bias = init_dense(jax.random.key(0), 3, 2)
+features = jnp.ones((4, 3))
+outputs = relu(dense(features, kernel, bias))
+```
 
 ## Setup
 

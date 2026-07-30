@@ -12,13 +12,16 @@ from microannima.activations import (
     swish,
     tanh,
 )
+from microannima.layers import dense, init_dense
 
 __version__ = version("microannima")
 
 __all__ = [
     "__version__",
+    "dense",
     "gelu",
     "identity",
+    "init_dense",
     "linear",
     "relu",
     "sigmoid",
