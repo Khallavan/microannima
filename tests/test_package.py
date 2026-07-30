@@ -1,7 +1,7 @@
 from importlib.metadata import version
 
 import microannima
-from microannima import activations, layers, losses, models
+from microannima import activations, layers, losses, metrics, models
 
 
 def test_package_exposes_distribution_version() -> None:
@@ -27,6 +27,13 @@ def test_package_exposes_intentional_public_api() -> None:
     loss_names = {"mean_absolute_error", "mean_squared_error"}
 
     assert set(losses.__all__) == loss_names
+    metric_names = {
+        "mean_absolute_error",
+        "mean_squared_error",
+        "root_mean_squared_error",
+    }
+
+    assert set(metrics.__all__) == metric_names
     model_names = {"DenseConfig", "init_mlp", "mlp"}
 
     assert set(models.__all__) == model_names
@@ -35,6 +42,7 @@ def test_package_exposes_intentional_public_api() -> None:
         *activation_names,
         *layer_names,
         *loss_names,
+        "metrics",
         *model_names,
     }
     for name in activation_names:
@@ -43,5 +51,8 @@ def test_package_exposes_intentional_public_api() -> None:
         assert getattr(microannima, name) is getattr(layers, name)
     for name in loss_names:
         assert getattr(microannima, name) is getattr(losses, name)
+    assert microannima.metrics is metrics
+    assert metrics.mean_squared_error is losses.mean_squared_error
+    assert metrics.mean_absolute_error is losses.mean_absolute_error
     for name in model_names:
         assert getattr(microannima, name) is getattr(models, name)

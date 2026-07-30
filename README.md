@@ -3,7 +3,7 @@
 MicroANNima is an educational, domain-agnostic neural network microframework
 built on JAX. The project currently provides its package and backend-validation
 foundation, its complete initial activation set, a functional Dense layer, and
-minimal functional MLP composition and regression losses.
+minimal functional MLP composition, regression losses, and regression metrics.
 
 ## Activations
 
@@ -110,6 +110,35 @@ prediction_gradient = jax.grad(mean_squared_error)(predictions, targets)
 
 Loss application is pure and has no parameters or hidden state. Both functions
 support `jax.jit`, per-example `jax.vmap`, and autodiff.
+
+## Regression Metrics
+
+Regression metrics use the explicit `microannima.metrics` namespace so metric
+names do not duplicate the existing top-level loss API. MSE and MAE are the
+same stateless computations in both roles, so the metric namespace aliases the
+existing loss functions rather than copying their formulas. RMSE is the square
+root of that shared MSE.
+
+```python
+import jax.numpy as jnp
+
+from microannima import metrics
+
+predictions = jnp.array([[1.0], [3.0]])
+targets = jnp.array([[0.0], [2.0]])
+
+mse = metrics.mean_squared_error(predictions, targets)
+rmse = metrics.root_mean_squared_error(predictions, targets)
+mae = metrics.mean_absolute_error(predictions, targets)
+```
+
+All three metrics require predictions and targets with exactly the same
+non-empty shape and reduce every element to a scalar JAX array. They accept real
+boolean, integer, and floating JAX-compatible values, use the loss contract's
+common floating promotion before subtraction, and reject complex or non-numeric
+inputs. NaN and infinity are not sanitized: they propagate according to JAX
+arithmetic. Metric application is pure, stateless, and compatible with
+`jax.jit` and per-example `jax.vmap`.
 
 ## Setup
 
