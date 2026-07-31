@@ -4,7 +4,8 @@ MicroANNima is an educational, domain-agnostic neural network microframework
 built on JAX. The project currently provides its package and backend-validation
 foundation, its complete initial activation set, a functional Dense layer, and
 minimal functional MLP composition, regression losses, regression metrics, and
-stateless stochastic gradient descent.
+stateless stochastic gradient descent. Their end-to-end composition is validated
+on deterministic synthetic regression under JIT compilation.
 
 ## Activations
 
@@ -209,6 +210,19 @@ learning-rate and momentum values are caller preconditions. Both update function
 are pure and support `jax.jit`. Momentum SGD remains differentiable through all
 floating parameters, gradients, state, learning rate, and momentum; pytree
 structure remains static under JAX transformations.
+
+## Synthetic Learning Validation
+
+The public MLP, MSE, and stateless SGD APIs are validated together on a fixed-seed
+nonlinear synthetic regression problem. A local JIT-compiled pure learning step,
+called 300 times by the test's Python loop, reduces MSE by at least 80% while
+keeping every gradient, parameter update, and updated parameter finite; repeating
+the complete run from the same key is exactly reproducible. The test does not
+claim that the multi-step loop itself is compiled.
+
+This is a focused behavioral test, not a public training API or performance
+benchmark. MicroANNima does not yet provide `train_step`, `fit`, datasets,
+loaders, batching policy, schedules, or callbacks.
 
 ## Setup
 
