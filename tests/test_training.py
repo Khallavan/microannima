@@ -1,12 +1,21 @@
-from typing import Any
+import inspect
+from collections.abc import Iterator
+from typing import Any, cast
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 import pytest
 from jax import Array
 from jax.typing import ArrayLike
 
-from microannima import evaluate_step, mean_squared_error, predict_step, train_step
+from microannima import (
+    evaluate,
+    evaluate_step,
+    mean_squared_error,
+    predict_step,
+    train_step,
+)
 
 type PyTree = Any
 
@@ -369,6 +378,205 @@ def test_evaluate_step_propagates_non_finite_callable_values() -> None:
     assert bool(jnp.isnan(result["model_values"][0]))
     assert bool(jnp.isposinf(result["model_values"][1]))
     assert bool(jnp.isneginf(result["metric_value"]))
+
+
+def test_evaluate_weights_unequal_batches_and_calls_model_once_per_batch() -> None:
+    calls = {"model": 0, "metric": 0}
+
+    def model(features: ArrayLike, parameters: PyTree) -> Array:
+        calls["model"] += 1
+        return jnp.asarray(features) * parameters
+
+    def batch_mean(predictions: ArrayLike, targets: ArrayLike) -> Array:
+        calls["metric"] += 1
+        return jnp.mean(jnp.asarray(predictions) - jnp.asarray(targets))
+
+    result = evaluate(
+        jnp.array(1.0),
+        [
+            (jnp.array([2.0]), jnp.zeros(1)),
+            (jnp.array([4.0, 6.0, 8.0]), jnp.zeros(3)),
+        ],
+        model,
+        {"mean_error": batch_mean},
+    )
+
+    assert bool(jnp.array_equal(result["mean_error"], jnp.array(5.0)))
+    assert bool(jnp.isfinite(result["mean_error"]))
+    assert calls == {"model": 2, "metric": 2}
+
+
+def test_evaluate_accepts_one_shot_numpy_batches_without_mutating_inputs() -> None:
+    class OneShotBatches:
+        def __init__(self, batches: list[tuple[ArrayLike, ArrayLike]]) -> None:
+            self.batches = batches
+            self.iterations = 0
+
+        def __iter__(self) -> Iterator[tuple[ArrayLike, ArrayLike]]:
+            self.iterations += 1
+            if self.iterations > 1:
+                raise AssertionError("batches were replayed")
+            yield from self.batches
+
+    parameters = {"scale": jnp.array(2.0)}
+    batches: list[tuple[ArrayLike, ArrayLike]] = [
+        (np.array([1.0, 2.0]), np.array([0.0, 0.0])),
+        (np.array([3.0]), np.array([0.0])),
+    ]
+    iterable = OneShotBatches(batches)
+
+    def model(features: ArrayLike, values: PyTree) -> Array:
+        return jnp.asarray(features) * values["scale"]
+
+    metrics = {"mean": lambda predictions, targets: jnp.mean(predictions - targets)}
+    original_parameters = jax.tree.map(jnp.copy, parameters)
+    original_batches = [
+        (np.copy(features), np.copy(targets)) for features, targets in batches
+    ]
+    original_metrics = metrics.copy()
+
+    first = evaluate(parameters, iterable, model, metrics)
+    second = evaluate(parameters, batches, model, metrics)
+
+    assert jax.tree.all(jax.tree.map(jnp.array_equal, first, second))
+    assert iterable.iterations == 1
+    assert jax.tree.all(jax.tree.map(jnp.array_equal, parameters, original_parameters))
+    assert all(
+        np.array_equal(current, original)
+        for batch, original_batch in zip(batches, original_batches, strict=True)
+        for current, original in zip(batch, original_batch, strict=True)
+    )
+    assert metrics == original_metrics
+
+
+@pytest.mark.parametrize("targets", [jnp.array(1.0), jnp.empty((0, 1))])
+def test_evaluate_rejects_invalid_target_batch_before_model_call(
+    targets: Array,
+) -> None:
+    calls = 0
+
+    def model(features: ArrayLike, parameters: PyTree) -> Array:
+        nonlocal calls
+        calls += 1
+        del parameters
+        return jnp.asarray(features)
+
+    with pytest.raises(ValueError):
+        evaluate({}, [(jnp.empty((0, 1)), targets)], model, {})
+
+    assert calls == 0
+
+
+def test_evaluate_rejects_an_empty_iterable_without_calling_model() -> None:
+    calls = 0
+
+    def model(features: ArrayLike, parameters: PyTree) -> Array:
+        nonlocal calls
+        calls += 1
+        del parameters
+        return jnp.asarray(features)
+
+    with pytest.raises(ValueError, match="at least one batch"):
+        evaluate({}, iter(()), model, {})
+
+    assert calls == 0
+
+
+@pytest.mark.parametrize("batch", [(jnp.ones(1),), (jnp.ones(1),) * 3])
+def test_evaluate_propagates_native_malformed_batch_unpacking(
+    batch: tuple[Array, ...],
+) -> None:
+    with pytest.raises(ValueError, match="unpack"):
+        evaluate(
+            {},
+            cast("list[tuple[ArrayLike, ArrayLike]]", [batch]),
+            linear_model,
+            {},
+        )
+
+
+@pytest.mark.parametrize("boundary", ["model", "metric"])
+def test_evaluate_propagates_delegated_failure_identity(boundary: str) -> None:
+    failure = RuntimeError(f"{boundary} sentinel")
+
+    def model(features: ArrayLike, parameters: PyTree) -> Array:
+        if boundary == "model":
+            raise failure
+        del parameters
+        return jnp.asarray(features)
+
+    def metric(predictions: ArrayLike, targets: ArrayLike) -> Array:
+        del predictions, targets
+        raise failure
+
+    with pytest.raises(RuntimeError, match=f"{boundary} sentinel") as raised:
+        evaluate(
+            {},
+            [(jnp.ones(1), jnp.zeros(1))],
+            model,
+            {"failure": metric} if boundary == "metric" else {},
+        )
+
+    assert raised.value is failure
+
+
+def test_evaluate_rejects_non_scalar_metric_results() -> None:
+    def non_scalar_metric(predictions: ArrayLike, targets: ArrayLike) -> Array:
+        del targets
+        return jnp.asarray(predictions)
+
+    with pytest.raises(ValueError, match="scalar"):
+        evaluate(
+            {},
+            [(jnp.ones(2), jnp.zeros(2))],
+            lambda features, parameters: jnp.asarray(features),
+            {"values": non_scalar_metric},
+        )
+
+
+@pytest.mark.parametrize("value", [jnp.nan, jnp.inf, -jnp.inf])
+def test_evaluate_propagates_non_finite_aggregates(value: Array) -> None:
+    result = evaluate(
+        {},
+        [(jnp.ones(1), jnp.zeros(1))],
+        lambda features, parameters: jnp.asarray(features),
+        {"value": lambda predictions, targets: jnp.asarray(value)},
+    )
+
+    if bool(jnp.isnan(value)):
+        assert bool(jnp.isnan(result["value"]))
+    else:
+        assert bool(jnp.equal(result["value"], value))
+
+
+def test_evaluate_with_empty_metrics_traverses_and_models_every_batch() -> None:
+    calls = 0
+
+    def model(features: ArrayLike, parameters: PyTree) -> Array:
+        nonlocal calls
+        calls += 1
+        del parameters
+        return jnp.asarray(features)
+
+    result = evaluate(
+        {},
+        [(jnp.ones(1), jnp.zeros(1)), (jnp.ones(2), jnp.zeros(2))],
+        model,
+        {},
+    )
+
+    assert result == {}
+    assert calls == 2
+
+
+def test_evaluate_has_exact_positional_only_signature() -> None:
+    signature = inspect.signature(evaluate)
+
+    assert tuple(signature.parameters) == ("parameters", "batches", "model", "metrics")
+    assert all(
+        parameter.kind is inspect.Parameter.POSITIONAL_ONLY
+        for parameter in signature.parameters.values()
+    )
 
 
 def test_predict_step_is_deterministic_finite_and_preserves_inputs() -> None:

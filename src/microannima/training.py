@@ -1,15 +1,67 @@
 """Pure training operations provided by MicroANNima."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 import jax
+import jax.numpy as jnp
 from jax import Array
 from jax.typing import ArrayLike
 
 from microannima import optimizers
 
 type PyTree = Any
+
+
+def evaluate(
+    parameters: PyTree,
+    batches: Iterable[tuple[ArrayLike, ArrayLike]],
+    model: Callable[[ArrayLike, PyTree], Array],
+    metrics: Mapping[str, Callable[[ArrayLike, ArrayLike], Array]],
+    /,
+) -> dict[str, Array]:
+    """Return sample-weighted metric means over a batch iterable.
+
+    Each batch must unpack as ``(features, targets)``. Its positive sample count
+    is taken from target axis zero before the batch is delegated once to
+    :func:`evaluate_step`. Metric results must convert to scalar JAX arrays and
+    represent batch means; batches are consumed once and weighted by sample count.
+
+    Empty iterables, scalar targets, zero-sized target batches, and non-scalar
+    metric results raise ``ValueError``. Other conversion and callable failures
+    propagate unchanged. Non-finite values are preserved by normal JAX arithmetic.
+    This iterable orchestration is intentionally a Python boundary outside
+    ``jax.jit``; use :func:`evaluate_step` for JIT-compatible one-batch execution.
+    """
+    weighted_totals: dict[str, Array] = {}
+    total_sample_count = 0
+
+    for batch in batches:
+        features, targets = batch
+        target_array = jnp.asarray(targets)
+        if target_array.ndim == 0:
+            raise ValueError("evaluation targets must have a leading sample axis")
+        batch_sample_count = target_array.shape[0]
+        if batch_sample_count == 0:
+            raise ValueError("evaluation batches must contain at least one sample")
+
+        batch_metrics = evaluate_step(parameters, features, targets, model, metrics)
+        for name, value in batch_metrics.items():
+            scalar_value = jnp.asarray(value)
+            if scalar_value.ndim != 0:
+                raise ValueError("evaluation metrics must return scalar batch means")
+            weighted_value = scalar_value * batch_sample_count
+            weighted_totals[name] = weighted_totals.get(name, 0) + weighted_value
+
+        total_sample_count += batch_sample_count
+
+    if total_sample_count == 0:
+        raise ValueError("evaluation requires at least one batch")
+
+    return {
+        name: weighted_total / total_sample_count
+        for name, weighted_total in weighted_totals.items()
+    }
 
 
 def evaluate_step(
@@ -74,4 +126,4 @@ def train_step(
     return updated_parameters, loss_value, gradients
 
 
-__all__ = ["evaluate_step", "predict_step", "train_step"]
+__all__ = ["evaluate", "evaluate_step", "predict_step", "train_step"]

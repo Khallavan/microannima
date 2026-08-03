@@ -16,7 +16,7 @@ from microannima.activations import (
 from microannima.layers import dense, init_dense
 from microannima.losses import mean_absolute_error, mean_squared_error
 from microannima.models import DenseConfig, init_mlp, mlp
-from microannima.training import evaluate_step, predict_step, train_step
+from microannima.training import evaluate, evaluate_step, predict_step, train_step
 
 __version__ = version("microannima")
 
@@ -24,6 +24,7 @@ __all__ = [
     "__version__",
     "DenseConfig",
     "dense",
+    "evaluate",
     "evaluate_step",
     "gelu",
     "identity",
