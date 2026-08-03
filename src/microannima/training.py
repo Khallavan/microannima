@@ -30,6 +30,26 @@ def evaluate_step(
     return {name: metric(predictions, targets) for name, metric in metrics.items()}
 
 
+def predict_step(
+    parameters: PyTree,
+    features: ArrayLike,
+    model: Callable[[ArrayLike, PyTree], Array],
+    /,
+) -> Array:
+    """Return model outputs directly for exactly one generic features batch.
+
+    The model is invoked exactly once as ``model(features, parameters)``. Its Array
+    result is returned directly, preserving model-defined shape, dtype, and identity
+    where observable. This operation performs no conversion, copying, validation,
+    batching, aggregation, finiteness filtering, or mutation, and introduces no
+    hidden state. A deterministic model therefore produces deterministic output.
+
+    Model exceptions propagate unchanged. Capture the model in a closure when using
+    this function with ``jax.jit``, as with the other step operations.
+    """
+    return model(features, parameters)
+
+
 def train_step(
     parameters: PyTree,
     features: ArrayLike,
@@ -54,4 +74,4 @@ def train_step(
     return updated_parameters, loss_value, gradients
 
 
-__all__ = ["evaluate_step", "train_step"]
+__all__ = ["evaluate_step", "predict_step", "train_step"]

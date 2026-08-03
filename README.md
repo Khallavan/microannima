@@ -98,6 +98,7 @@ Predictions: [0, 1, 1, 0]
 | Models | Functional Dense layers and explicit Dense MLP composition |
 | Evaluation | Named metric values for one batch, including MAE, MSE, and RMSE |
 | Optimization | Stateless SGD and explicit-state momentum SGD |
+| Prediction | Pure model outputs for one generic features batch |
 | Training | Pure one-batch SGD train step with explicit parameters and callables |
 | JAX integration | Explicit PRNG keys, pytrees, autodiff, JIT, and vectorization |
 
@@ -107,8 +108,8 @@ docstrings and tests.
 ## Scope and limitations
 
 MicroANNima is educational and early-stage, currently focused on Dense MLPs. It
-has no epoch-level training, evaluation aggregation, or data pipeline and is not
-production-ready.
+has no epoch-level training, evaluation aggregation, iterable prediction, or data
+pipeline and is not production-ready.
 
 ## Development and verification
 

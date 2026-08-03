@@ -6,7 +6,7 @@ import pytest
 from jax import Array
 from jax.typing import ArrayLike
 
-from microannima import evaluate_step, mean_squared_error, train_step
+from microannima import evaluate_step, mean_squared_error, predict_step, train_step
 
 type PyTree = Any
 
@@ -369,3 +369,66 @@ def test_evaluate_step_propagates_non_finite_callable_values() -> None:
     assert bool(jnp.isnan(result["model_values"][0]))
     assert bool(jnp.isposinf(result["model_values"][1]))
     assert bool(jnp.isneginf(result["metric_value"]))
+
+
+def test_predict_step_is_deterministic_finite_and_preserves_inputs() -> None:
+    parameters = {
+        "weight": jnp.array([[0.75], [-0.25]]),
+        "bias": jnp.array([0.5]),
+    }
+    features = jnp.array([[1.0, 2.0], [-1.0, 3.0], [0.5, -2.0]])
+    originals = jax.tree.map(jnp.copy, (parameters, features))
+
+    first = predict_step(parameters, features, linear_model)
+    second = predict_step(parameters, features, linear_model)
+
+    assert bool(jnp.array_equal(first, second))
+    assert bool(jnp.all(jnp.isfinite(first)))
+    assert jax.tree.all(
+        jax.tree.map(jnp.array_equal, (parameters, features), originals)
+    )
+
+
+def test_predict_step_returns_single_model_result_directly() -> None:
+    calls = 0
+    model_output = jnp.array([[1, 2], [3, 4]], dtype=jnp.int32)
+
+    def model(features: ArrayLike, parameters: PyTree) -> Array:
+        nonlocal calls
+        calls += 1
+        del features, parameters
+        return model_output
+
+    result = predict_step({}, jnp.zeros(1), model)
+
+    assert result is model_output
+    assert calls == 1
+
+
+def test_predict_step_supports_jit_through_a_callable_closure() -> None:
+    parameters = {
+        "weight": jnp.array([[0.75], [-0.25]]),
+        "bias": jnp.array([0.5]),
+    }
+    features = jnp.array([[1.0, 2.0], [-1.0, 3.0]])
+
+    def step(values: PyTree, batch_features: Array) -> Array:
+        return predict_step(values, batch_features, linear_model)
+
+    eager = step(parameters, features)
+    compiled = jax.jit(step)(parameters, features)
+
+    assert bool(jnp.array_equal(eager, compiled))
+
+
+def test_predict_step_propagates_model_failure_unchanged() -> None:
+    failure = RuntimeError("model sentinel")
+
+    def failing_model(features: ArrayLike, parameters: PyTree) -> Array:
+        del features, parameters
+        raise failure
+
+    with pytest.raises(RuntimeError, match="model sentinel") as raised:
+        predict_step({}, jnp.ones(1), failing_model)
+
+    assert raised.value is failure
