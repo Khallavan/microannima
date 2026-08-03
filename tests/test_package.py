@@ -45,7 +45,7 @@ def test_package_exposes_intentional_public_api() -> None:
     optimizer_names = {"init_momentum_sgd", "momentum_sgd", "sgd"}
 
     assert set(optimizers.__all__) == optimizer_names
-    training_names = {"train_step"}
+    training_names = {"evaluate_step", "train_step"}
 
     assert set(training.__all__) == training_names
     model_names = {"DenseConfig", "init_mlp", "mlp"}
@@ -71,6 +71,7 @@ def test_package_exposes_intentional_public_api() -> None:
     assert microannima.metrics is metrics
     assert microannima.optimizers is optimizers
     assert microannima.training is training
+    assert microannima.evaluate_step is training.evaluate_step
     assert microannima.train_step is training.train_step
     assert metrics.mean_squared_error is losses.mean_squared_error
     assert metrics.mean_absolute_error is losses.mean_absolute_error

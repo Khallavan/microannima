@@ -6,7 +6,7 @@ import pytest
 from jax import Array
 from jax.typing import ArrayLike
 
-from microannima import mean_squared_error, train_step
+from microannima import evaluate_step, mean_squared_error, train_step
 
 type PyTree = Any
 
@@ -223,3 +223,149 @@ def test_train_step_propagates_sgd_and_differentiation_boundaries(
             mean_squared_error,
             learning_rate,
         )
+
+
+def test_evaluate_step_returns_named_results_with_one_call_per_boundary() -> None:
+    calls = {"model": 0, "mean": 0, "maximum": 0}
+
+    def model(features: ArrayLike, parameters: PyTree) -> Array:
+        calls["model"] += 1
+        return jnp.asarray(features) * parameters
+
+    def mean_metric(predictions: ArrayLike, targets: ArrayLike) -> Array:
+        calls["mean"] += 1
+        return jnp.mean(jnp.asarray(predictions) - jnp.asarray(targets))
+
+    def maximum_metric(predictions: ArrayLike, targets: ArrayLike) -> Array:
+        calls["maximum"] += 1
+        return jnp.max(jnp.asarray(predictions) - jnp.asarray(targets))
+
+    result = evaluate_step(
+        jnp.array(2.0),
+        jnp.array([1.0, 3.0]),
+        jnp.array([1.0, 2.0]),
+        model,
+        {"batch_mean": mean_metric, "batch_maximum": maximum_metric},
+    )
+
+    assert set(result) == {"batch_mean", "batch_maximum"}
+    assert bool(jnp.array_equal(result["batch_mean"], jnp.array(2.5)))
+    assert bool(jnp.array_equal(result["batch_maximum"], jnp.array(4.0)))
+    assert calls == {"model": 1, "mean": 1, "maximum": 1}
+
+
+def test_evaluate_step_is_pure_deterministic_and_finite() -> None:
+    parameters = {
+        "weight": jnp.array([[0.75], [-0.25]]),
+        "bias": jnp.array([0.5]),
+    }
+    features = jnp.array([[1.0, 2.0], [-1.0, 3.0], [0.5, -2.0]])
+    targets = jnp.array([[0.0], [1.0], [-0.5]])
+    metrics = {"mse": mean_squared_error}
+    original_values = jax.tree.map(jnp.copy, (parameters, features, targets))
+    original_metrics = metrics.copy()
+
+    first = evaluate_step(parameters, features, targets, linear_model, metrics)
+    second = evaluate_step(parameters, features, targets, linear_model, metrics)
+
+    assert jax.tree.all(jax.tree.map(jnp.array_equal, first, second))
+    assert jax.tree.all(
+        jax.tree.map(
+            jnp.array_equal,
+            (parameters, features, targets),
+            original_values,
+        )
+    )
+    assert metrics == original_metrics
+    assert all(bool(jnp.all(jnp.isfinite(value))) for value in first.values())
+
+
+def test_evaluate_step_supports_jit_through_a_callable_closure() -> None:
+    parameters = {
+        "weight": jnp.array([[0.75], [-0.25]]),
+        "bias": jnp.array([0.5]),
+    }
+    features = jnp.array([[1.0, 2.0], [-1.0, 3.0]])
+    targets = jnp.array([[0.0], [1.0]])
+    metrics = {"mse": mean_squared_error}
+
+    def step(
+        values: PyTree, batch_features: Array, batch_targets: Array
+    ) -> dict[str, Array]:
+        return evaluate_step(
+            values,
+            batch_features,
+            batch_targets,
+            linear_model,
+            metrics,
+        )
+
+    eager = step(parameters, features, targets)
+    compiled = jax.jit(step)(parameters, features, targets)
+
+    assert jax.tree.all(jax.tree.map(jnp.array_equal, eager, compiled))
+
+
+def test_evaluate_step_applies_model_for_empty_metrics() -> None:
+    calls = 0
+
+    def model(features: ArrayLike, parameters: PyTree) -> Array:
+        nonlocal calls
+        calls += 1
+        return jnp.asarray(features) * parameters
+
+    result = evaluate_step(jnp.array(2.0), jnp.ones(2), jnp.zeros(2), model, {})
+
+    assert result == {}
+    assert calls == 1
+
+
+def test_evaluate_step_propagates_model_errors() -> None:
+    def failing_model(features: ArrayLike, parameters: PyTree) -> Array:
+        del features, parameters
+        raise RuntimeError("model sentinel")
+
+    with pytest.raises(RuntimeError, match="model sentinel"):
+        evaluate_step(
+            jnp.ones(1),
+            jnp.ones((1, 1)),
+            jnp.ones((1, 1)),
+            failing_model,
+            {},
+        )
+
+
+def test_evaluate_step_propagates_metric_errors() -> None:
+    def failing_metric(predictions: ArrayLike, targets: ArrayLike) -> Array:
+        del predictions, targets
+        raise RuntimeError("metric sentinel")
+
+    with pytest.raises(RuntimeError, match="metric sentinel"):
+        evaluate_step(
+            jnp.ones(1),
+            jnp.ones(1),
+            jnp.ones(1),
+            lambda features, parameters: jnp.asarray(features) * parameters,
+            {"failure": failing_metric},
+        )
+
+
+def test_evaluate_step_propagates_non_finite_callable_values() -> None:
+    def identity_metric(predictions: ArrayLike, targets: ArrayLike) -> Array:
+        del targets
+        return jnp.asarray(predictions)
+
+    result = evaluate_step(
+        jnp.ones(1),
+        jnp.ones(1),
+        jnp.ones(1),
+        lambda features, parameters: jnp.array([jnp.nan, jnp.inf]),
+        {
+            "model_values": identity_metric,
+            "metric_value": lambda predictions, targets: jnp.asarray(-jnp.inf),
+        },
+    )
+
+    assert bool(jnp.isnan(result["model_values"][0]))
+    assert bool(jnp.isposinf(result["model_values"][1]))
+    assert bool(jnp.isneginf(result["metric_value"]))
