@@ -1,7 +1,15 @@
 from importlib.metadata import version
 
 import microannima
-from microannima import activations, layers, losses, metrics, models, optimizers
+from microannima import (
+    activations,
+    layers,
+    losses,
+    metrics,
+    models,
+    optimizers,
+    training,
+)
 
 
 def test_package_exposes_distribution_version() -> None:
@@ -37,6 +45,9 @@ def test_package_exposes_intentional_public_api() -> None:
     optimizer_names = {"init_momentum_sgd", "momentum_sgd", "sgd"}
 
     assert set(optimizers.__all__) == optimizer_names
+    training_names = {"train_step"}
+
+    assert set(training.__all__) == training_names
     model_names = {"DenseConfig", "init_mlp", "mlp"}
 
     assert set(models.__all__) == model_names
@@ -48,6 +59,8 @@ def test_package_exposes_intentional_public_api() -> None:
         "metrics",
         *model_names,
         "optimizers",
+        *training_names,
+        "training",
     }
     for name in activation_names:
         assert getattr(microannima, name) is getattr(activations, name)
@@ -57,6 +70,8 @@ def test_package_exposes_intentional_public_api() -> None:
         assert getattr(microannima, name) is getattr(losses, name)
     assert microannima.metrics is metrics
     assert microannima.optimizers is optimizers
+    assert microannima.training is training
+    assert microannima.train_step is training.train_step
     assert metrics.mean_squared_error is losses.mean_squared_error
     assert metrics.mean_absolute_error is losses.mean_absolute_error
     for name in model_names:

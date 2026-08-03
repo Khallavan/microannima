@@ -1,0 +1,225 @@
+from typing import Any
+
+import jax
+import jax.numpy as jnp
+import pytest
+from jax import Array
+from jax.typing import ArrayLike
+
+from microannima import mean_squared_error, train_step
+
+type PyTree = Any
+
+
+def linear_model(features: ArrayLike, parameters: PyTree) -> Array:
+    values = jnp.asarray(features)
+    return values @ parameters["weight"] + parameters["bias"]
+
+
+def test_train_step_applies_exact_analytical_sgd_update() -> None:
+    parameters = {
+        "weight": jnp.array([[1.0]]),
+        "bias": jnp.array([0.0]),
+    }
+    features = jnp.array([[1.0], [2.0]])
+    targets = jnp.zeros((2, 1))
+
+    updated, loss_value, gradients = train_step(
+        parameters,
+        features,
+        targets,
+        linear_model,
+        mean_squared_error,
+        0.1,
+    )
+
+    assert bool(jnp.array_equal(loss_value, jnp.array(2.5)))
+    assert bool(jnp.array_equal(gradients["weight"], jnp.array([[5.0]])))
+    assert bool(jnp.array_equal(gradients["bias"], jnp.array([3.0])))
+    assert bool(jnp.array_equal(updated["weight"], jnp.array([[0.5]])))
+    assert bool(jnp.allclose(updated["bias"], jnp.array([-0.3])))
+
+
+def test_train_step_gradients_match_independent_value_and_grad_reference() -> None:
+    parameters = {
+        "weight": jnp.array([[0.75], [-0.25]]),
+        "bias": jnp.array([0.5]),
+    }
+    features = jnp.array([[1.0, 2.0], [-1.0, 3.0], [0.5, -2.0]])
+    targets = jnp.array([[0.0], [1.0], [-0.5]])
+
+    def objective(values: PyTree) -> Array:
+        return mean_squared_error(linear_model(features, values), targets)
+
+    expected_loss, expected_gradients = jax.value_and_grad(objective)(parameters)
+    _, loss_value, gradients = train_step(
+        parameters,
+        features,
+        targets,
+        linear_model,
+        mean_squared_error,
+        0.05,
+    )
+
+    assert bool(jnp.array_equal(loss_value, expected_loss))
+    assert jax.tree.all(jax.tree.map(jnp.array_equal, gradients, expected_gradients))
+
+
+def test_train_step_is_pure_deterministic_finite_and_moves_a_parameter() -> None:
+    parameters = {
+        "weight": jnp.array([[0.75], [-0.25]]),
+        "bias": jnp.array([0.5]),
+    }
+    features = jnp.array([[1.0, 2.0], [-1.0, 3.0], [0.5, -2.0]])
+    targets = jnp.array([[0.0], [1.0], [-0.5]])
+    originals = jax.tree.map(jnp.copy, (parameters, features, targets))
+
+    first = train_step(
+        parameters,
+        features,
+        targets,
+        linear_model,
+        mean_squared_error,
+        0.05,
+    )
+    second = train_step(
+        parameters,
+        features,
+        targets,
+        linear_model,
+        mean_squared_error,
+        0.05,
+    )
+    updated, loss_value, gradients = first
+
+    assert jax.tree.all(jax.tree.map(jnp.array_equal, first, second))
+    assert jax.tree.all(
+        jax.tree.map(jnp.array_equal, (parameters, features, targets), originals)
+    )
+    assert bool(jnp.isfinite(loss_value))
+    assert jax.tree.all(
+        jax.tree.map(lambda value: bool(jnp.all(jnp.isfinite(value))), gradients)
+    )
+    assert jax.tree.all(
+        jax.tree.map(lambda value: bool(jnp.all(jnp.isfinite(value))), updated)
+    )
+    assert any(
+        not bool(jnp.array_equal(before, after))
+        for before, after in zip(
+            jax.tree.leaves(parameters), jax.tree.leaves(updated), strict=True
+        )
+    )
+
+
+def test_train_step_jit_closure_matches_eager_execution() -> None:
+    parameters = {
+        "weight": jnp.array([[0.75], [-0.25]]),
+        "bias": jnp.array([0.5]),
+    }
+    features = jnp.array([[1.0, 2.0], [-1.0, 3.0]])
+    targets = jnp.array([[0.0], [1.0]])
+
+    def step(
+        values: PyTree, batch_features: Array, batch_targets: Array, rate: Array
+    ) -> tuple[PyTree, Array, PyTree]:
+        return train_step(
+            values,
+            batch_features,
+            batch_targets,
+            linear_model,
+            mean_squared_error,
+            rate,
+        )
+
+    eager = step(parameters, features, targets, jnp.array(0.05))
+    compiled = jax.jit(step)(parameters, features, targets, jnp.array(0.05))
+
+    assert jax.tree.all(jax.tree.map(jnp.allclose, eager, compiled))
+
+
+def test_train_step_propagates_model_errors() -> None:
+    def failing_model(features: ArrayLike, parameters: PyTree) -> Array:
+        del features, parameters
+        raise RuntimeError("model sentinel")
+
+    with pytest.raises(RuntimeError, match="model sentinel"):
+        train_step(
+            jnp.ones(1),
+            jnp.ones((1, 1)),
+            jnp.ones((1, 1)),
+            failing_model,
+            mean_squared_error,
+            0.1,
+        )
+
+
+@pytest.mark.parametrize(
+    ("targets", "message"),
+    [
+        (jnp.ones(2), "must have exactly the same shape"),
+        (jnp.empty((0, 1)), "must contain at least one element"),
+    ],
+)
+def test_train_step_propagates_loss_input_errors(targets: Array, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        train_step(
+            {"weight": jnp.ones((1, 1)), "bias": jnp.zeros(1)},
+            jnp.ones((2, 1)) if targets.size else jnp.empty((0, 1)),
+            targets,
+            linear_model,
+            mean_squared_error,
+            0.1,
+        )
+
+
+def test_train_step_delegates_scalar_objective_requirement_to_jax() -> None:
+    def non_scalar_loss(predictions: ArrayLike, targets: ArrayLike) -> Array:
+        return jnp.asarray(predictions) - jnp.asarray(targets)
+
+    with pytest.raises(TypeError, match="Gradient only defined for scalar-output"):
+        train_step(
+            {"weight": jnp.ones((1, 1)), "bias": jnp.zeros(1)},
+            jnp.ones((2, 1)),
+            jnp.zeros((2, 1)),
+            linear_model,
+            non_scalar_loss,
+            0.1,
+        )
+
+
+@pytest.mark.parametrize(
+    ("parameters", "learning_rate", "error", "message"),
+    [
+        (
+            jnp.ones(1),
+            jnp.array([0.1]),
+            ValueError,
+            "sgd learning_rate must be a scalar",
+        ),
+        (jnp.ones(1), 1, TypeError, "sgd learning_rate must be real floating-point"),
+        (
+            jnp.array([1], dtype=jnp.int32),
+            0.1,
+            TypeError,
+            "grad requires real- or complex-valued inputs",
+        ),
+    ],
+)
+def test_train_step_propagates_sgd_and_differentiation_boundaries(
+    parameters: Array,
+    learning_rate: ArrayLike,
+    error: type[Exception],
+    message: str,
+) -> None:
+    def model(features: ArrayLike, values: PyTree) -> Array:
+        return jnp.asarray(features) * values
+
+    with pytest.raises(error, match=message):
+        train_step(
+            parameters,
+            jnp.ones(1),
+            jnp.zeros(1),
+            model,
+            mean_squared_error,
+            learning_rate,
+        )

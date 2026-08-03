@@ -2,7 +2,7 @@
 
 from importlib.metadata import version
 
-from microannima import metrics, optimizers
+from microannima import metrics, optimizers, training
 from microannima.activations import (
     gelu,
     identity,
@@ -16,6 +16,7 @@ from microannima.activations import (
 from microannima.layers import dense, init_dense
 from microannima.losses import mean_absolute_error, mean_squared_error
 from microannima.models import DenseConfig, init_mlp, mlp
+from microannima.training import train_step
 
 __version__ = version("microannima")
 
@@ -38,4 +39,6 @@ __all__ = [
     "silu",
     "swish",
     "tanh",
+    "train_step",
+    "training",
 ]
