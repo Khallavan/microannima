@@ -13,6 +13,46 @@ from microannima import optimizers
 type PyTree = Any
 
 
+def fit(
+    parameters: PyTree,
+    batch_factory: Callable[[], Iterable[tuple[ArrayLike, ArrayLike]]],
+    model: Callable[[ArrayLike, PyTree], Array],
+    loss: Callable[[ArrayLike, ArrayLike], Array],
+    learning_rate: ArrayLike,
+    epochs: int,
+    /,
+) -> tuple[PyTree, tuple[Array, ...]]:
+    """Return final parameters and one training loss per completed epoch.
+
+    ``epochs`` must be a non-negative built-in ``int``. For each epoch, the batch
+    factory is called exactly once and its returned iterable is passed directly to
+    :func:`train_epoch`. Parameters are threaded between epochs and scalar losses
+    are returned unchanged in completion order.
+
+    Zero epochs returns the original parameters and an empty tuple without calling
+    any boundary. Factory and training failures propagate unchanged and stop later
+    epochs. This orchestration intentionally runs in Python outside ``jax.jit``.
+    """
+    if type(epochs) is not int:
+        raise TypeError("epochs must be a built-in int")
+    if epochs < 0:
+        raise ValueError("epochs must be non-negative")
+
+    current_parameters = parameters
+    epoch_losses: list[Array] = []
+    for _ in range(epochs):
+        current_parameters, epoch_loss = train_epoch(
+            current_parameters,
+            batch_factory(),
+            model,
+            loss,
+            learning_rate,
+        )
+        epoch_losses.append(epoch_loss)
+
+    return current_parameters, tuple(epoch_losses)
+
+
 def train_epoch(
     parameters: PyTree,
     batches: Iterable[tuple[ArrayLike, ArrayLike]],
@@ -178,4 +218,11 @@ def train_step(
     return updated_parameters, loss_value, gradients
 
 
-__all__ = ["evaluate", "evaluate_step", "predict_step", "train_epoch", "train_step"]
+__all__ = [
+    "evaluate",
+    "evaluate_step",
+    "fit",
+    "predict_step",
+    "train_epoch",
+    "train_step",
+]

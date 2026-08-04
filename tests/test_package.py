@@ -48,6 +48,7 @@ def test_package_exposes_intentional_public_api() -> None:
     training_names = {
         "evaluate",
         "evaluate_step",
+        "fit",
         "predict_step",
         "train_epoch",
         "train_step",
@@ -79,6 +80,7 @@ def test_package_exposes_intentional_public_api() -> None:
     assert microannima.training is training
     assert microannima.evaluate is training.evaluate
     assert microannima.evaluate_step is training.evaluate_step
+    assert microannima.fit is training.fit
     assert microannima.predict_step is training.predict_step
     assert microannima.train_epoch is training.train_epoch
     assert microannima.train_step is training.train_step

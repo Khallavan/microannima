@@ -19,6 +19,7 @@ from microannima.models import DenseConfig, init_mlp, mlp
 from microannima.training import (
     evaluate,
     evaluate_step,
+    fit,
     predict_step,
     train_epoch,
     train_step,
@@ -32,6 +33,7 @@ __all__ = [
     "dense",
     "evaluate",
     "evaluate_step",
+    "fit",
     "gelu",
     "identity",
     "init_dense",

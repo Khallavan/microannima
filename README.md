@@ -99,7 +99,7 @@ Predictions: [0, 1, 1, 0]
 | Evaluation | Named one-batch metrics and sample-weighted aggregation over generic batch iterables |
 | Optimization | Stateless SGD and explicit-state momentum SGD |
 | Prediction | Pure model outputs for one generic features batch |
-| Training | Pure one-batch SGD step and sample-weighted training over generic batch iterables |
+| Training | Pure one-batch SGD, sample-weighted epochs, and repeatable multi-epoch fit over factory-provided batch iterables |
 | JAX integration | Explicit PRNG keys, pytrees, autodiff, JIT, and vectorization |
 
 Detailed behavioral contracts live beside the implementation in source
@@ -109,7 +109,7 @@ docstrings and tests.
 
 MicroANNima is educational and early-stage, currently focused on Dense MLPs. Its
 iterable training and evaluation are Python orchestration outside `jax.jit`;
-one-batch primitives remain JIT-compatible. It has no multi-epoch fit API,
+one-batch primitives remain JIT-compatible. It has no evaluation-integrated fit,
 iterable prediction, or data pipeline and is not production-ready.
 
 ## Development and verification

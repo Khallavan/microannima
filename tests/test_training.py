@@ -16,6 +16,7 @@ from microannima import (
     predict_step,
     train_epoch,
     train_step,
+    training,
 )
 
 type PyTree = Any
@@ -24,6 +25,267 @@ type PyTree = Any
 def linear_model(features: ArrayLike, parameters: PyTree) -> Array:
     values = jnp.asarray(features)
     return values @ parameters["weight"] + parameters["bias"]
+
+
+def fail_if_called_model(features: ArrayLike, parameters: PyTree) -> Array:
+    del features, parameters
+    raise AssertionError("model called")
+
+
+def fail_if_called_loss(predictions: ArrayLike, targets: ArrayLike) -> Array:
+    del predictions, targets
+    raise AssertionError("loss called")
+
+
+@pytest.mark.parametrize("epochs", [True, False, 1.0, "1", jnp.array(1)])
+def test_fit_rejects_non_builtin_integer_epochs_without_calling_factory(
+    epochs: object,
+) -> None:
+    calls = 0
+
+    def batch_factory() -> list[tuple[ArrayLike, ArrayLike]]:
+        nonlocal calls
+        calls += 1
+        return []
+
+    with pytest.raises(TypeError, match="epochs must be a built-in int"):
+        training.fit(
+            {},
+            batch_factory,
+            linear_model,
+            mean_squared_error,
+            0.1,
+            cast("int", epochs),
+        )
+
+    assert calls == 0
+
+
+def test_fit_rejects_negative_epochs_without_calling_factory() -> None:
+    calls = 0
+
+    def batch_factory() -> list[tuple[ArrayLike, ArrayLike]]:
+        nonlocal calls
+        calls += 1
+        return []
+
+    with pytest.raises(ValueError, match="epochs must be non-negative"):
+        training.fit({}, batch_factory, linear_model, mean_squared_error, 0.1, -1)
+
+    assert calls == 0
+
+
+def test_fit_zero_epochs_returns_inputs_without_calling_any_boundary() -> None:
+    parameters = {"weight": jnp.array(1.0)}
+
+    def fail(*args: object) -> Any:
+        del args
+        raise AssertionError("boundary called")
+
+    returned_parameters, losses = training.fit(
+        parameters,
+        fail,
+        fail,
+        fail,
+        0.1,
+        0,
+    )
+
+    assert returned_parameters is parameters
+    assert losses == ()
+
+
+def test_fit_delegates_each_fresh_iterator_once_and_threads_parameters(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    initial_parameters = {"epoch": 0}
+    returned_parameters = [{"epoch": 1}, {"epoch": 2}, {"epoch": 3}]
+    returned_losses = [jnp.array(3.0), jnp.array(2.0), jnp.array(1.0)]
+    iterables = [iter([(epoch, epoch)]) for epoch in range(3)]
+    factory_calls = 0
+    train_calls: list[tuple[PyTree, object, object, object, object]] = []
+
+    def batch_factory() -> Iterator[tuple[ArrayLike, ArrayLike]]:
+        nonlocal factory_calls
+        iterable = iterables[factory_calls]
+        factory_calls += 1
+        return iterable
+
+    def model(features: ArrayLike, parameters: PyTree) -> Array:
+        del features, parameters
+        raise AssertionError("model must remain delegated to train_epoch")
+
+    def loss(predictions: ArrayLike, targets: ArrayLike) -> Array:
+        del predictions, targets
+        raise AssertionError("loss must remain delegated to train_epoch")
+
+    learning_rate = jnp.array(0.1)
+
+    def fake_train_epoch(
+        parameters: PyTree,
+        batches: object,
+        delegated_model: object,
+        delegated_loss: object,
+        delegated_learning_rate: object,
+        /,
+    ) -> tuple[PyTree, Array]:
+        call_index = len(train_calls)
+        train_calls.append(
+            (
+                parameters,
+                batches,
+                delegated_model,
+                delegated_loss,
+                delegated_learning_rate,
+            )
+        )
+        return returned_parameters[call_index], returned_losses[call_index]
+
+    monkeypatch.setattr(training, "train_epoch", fake_train_epoch)
+
+    final_parameters, epoch_losses = training.fit(
+        initial_parameters,
+        batch_factory,
+        model,
+        loss,
+        learning_rate,
+        3,
+    )
+
+    assert factory_calls == 3
+    assert len(train_calls) == 3
+    assert [call[0] for call in train_calls] == [
+        initial_parameters,
+        returned_parameters[0],
+        returned_parameters[1],
+    ]
+    assert all(
+        call[1] is iterable
+        for call, iterable in zip(train_calls, iterables, strict=True)
+    )
+    assert all(call[2] is model for call in train_calls)
+    assert all(call[3] is loss for call in train_calls)
+    assert all(call[4] is learning_rate for call in train_calls)
+    assert final_parameters is returned_parameters[-1]
+    assert all(
+        actual is expected
+        for actual, expected in zip(epoch_losses, returned_losses, strict=True)
+    )
+    assert all(isinstance(value, Array) and value.ndim == 0 for value in epoch_losses)
+
+
+@pytest.mark.parametrize("value", [jnp.nan, jnp.inf, -jnp.inf])
+def test_fit_preserves_non_finite_epoch_losses(
+    monkeypatch: pytest.MonkeyPatch, value: Array
+) -> None:
+    def fake_train_epoch(*args: object) -> tuple[PyTree, Array]:
+        parameters, *_ = args
+        return parameters, value
+
+    monkeypatch.setattr(training, "train_epoch", fake_train_epoch)
+
+    _, losses = training.fit(
+        {}, lambda: iter(()), fail_if_called_model, fail_if_called_loss, 0.1, 1
+    )
+
+    assert losses == (value,)
+    assert losses[0] is value
+
+
+@pytest.mark.parametrize("failure_boundary", ["factory", "train_epoch"])
+def test_fit_stops_at_first_failure_and_propagates_it_unchanged(
+    monkeypatch: pytest.MonkeyPatch, failure_boundary: str
+) -> None:
+    failure = RuntimeError(f"{failure_boundary} sentinel")
+    factory_calls = 0
+    train_calls = 0
+
+    def batch_factory() -> Iterator[tuple[ArrayLike, ArrayLike]]:
+        nonlocal factory_calls
+        factory_calls += 1
+        if failure_boundary == "factory" and factory_calls == 2:
+            raise failure
+        return iter([(jnp.ones(1), jnp.zeros(1))])
+
+    def fake_train_epoch(*args: object) -> tuple[PyTree, Array]:
+        nonlocal train_calls
+        parameters, *_ = args
+        train_calls += 1
+        if failure_boundary == "train_epoch" and train_calls == 2:
+            raise failure
+        return parameters, jnp.array(float(train_calls))
+
+    monkeypatch.setattr(training, "train_epoch", fake_train_epoch)
+
+    with pytest.raises(RuntimeError, match=f"{failure_boundary} sentinel") as raised:
+        training.fit(
+            {}, batch_factory, fail_if_called_model, fail_if_called_loss, 0.1, 3
+        )
+
+    assert raised.value is failure
+    assert factory_calls == 2
+    assert train_calls == (1 if failure_boundary == "factory" else 2)
+
+
+def test_fit_propagates_empty_iterator_failure_without_starting_later_epochs() -> None:
+    factory_calls = 0
+
+    def batch_factory() -> Iterator[tuple[ArrayLike, ArrayLike]]:
+        nonlocal factory_calls
+        factory_calls += 1
+        return iter(())
+
+    with pytest.raises(ValueError, match="training requires at least one batch"):
+        training.fit({}, batch_factory, linear_model, mean_squared_error, 0.1, 3)
+
+    assert factory_calls == 1
+
+
+def test_fit_is_deterministic_and_does_not_mutate_caller_owned_values() -> None:
+    parameters = {"weight": jnp.array([[0.5]]), "bias": jnp.array([0.0])}
+    batches = [
+        (np.array([[1.0], [2.0]]), np.array([[0.0], [0.0]])),
+        (np.array([[3.0]]), np.array([[1.0]])),
+    ]
+    original_parameters = jax.tree.map(jnp.copy, parameters)
+    original_batches = [
+        (np.copy(features), np.copy(targets)) for features, targets in batches
+    ]
+
+    def batch_factory() -> Iterator[tuple[ArrayLike, ArrayLike]]:
+        return iter(batches)
+
+    first = training.fit(
+        parameters, batch_factory, linear_model, mean_squared_error, 0.05, 2
+    )
+    second = training.fit(
+        parameters, batch_factory, linear_model, mean_squared_error, 0.05, 2
+    )
+
+    assert jax.tree.all(jax.tree.map(jnp.array_equal, first, second))
+    assert jax.tree.all(jax.tree.map(jnp.array_equal, parameters, original_parameters))
+    assert all(
+        np.array_equal(current, original)
+        for batch, original_batch in zip(batches, original_batches, strict=True)
+        for current, original in zip(batch, original_batch, strict=True)
+    )
+
+
+def test_fit_has_exact_positional_only_signature() -> None:
+    signature = inspect.signature(training.fit)
+
+    assert tuple(signature.parameters) == (
+        "parameters",
+        "batch_factory",
+        "model",
+        "loss",
+        "learning_rate",
+        "epochs",
+    )
+    assert all(
+        parameter.kind is inspect.Parameter.POSITIONAL_ONLY
+        for parameter in signature.parameters.values()
+    )
 
 
 def test_train_step_applies_exact_analytical_sgd_update() -> None:
