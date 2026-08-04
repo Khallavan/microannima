@@ -8,6 +8,7 @@ from microannima import (
     metrics,
     models,
     optimizers,
+    serialization,
     training,
 )
 
@@ -55,6 +56,16 @@ def test_package_exposes_intentional_public_api() -> None:
     }
 
     assert set(training.__all__) == training_names
+    serialization_names = {
+        "IncompatibleArtifactError",
+        "InvalidParameterTreeError",
+        "SerializationError",
+        "SerializationFormatError",
+        "load_parameters",
+        "save_parameters",
+    }
+
+    assert set(serialization.__all__) == serialization_names
     model_names = {"DenseConfig", "init_mlp", "mlp"}
 
     assert set(models.__all__) == model_names
@@ -66,6 +77,8 @@ def test_package_exposes_intentional_public_api() -> None:
         "metrics",
         *model_names,
         "optimizers",
+        *serialization_names,
+        "serialization",
         *training_names,
         "training",
     }
@@ -77,6 +90,9 @@ def test_package_exposes_intentional_public_api() -> None:
         assert getattr(microannima, name) is getattr(losses, name)
     assert microannima.metrics is metrics
     assert microannima.optimizers is optimizers
+    assert microannima.serialization is serialization
+    for name in serialization_names:
+        assert getattr(microannima, name) is getattr(serialization, name)
     assert microannima.training is training
     assert microannima.evaluate is training.evaluate
     assert microannima.evaluate_step is training.evaluate_step

@@ -2,7 +2,7 @@
 
 from importlib.metadata import version
 
-from microannima import metrics, optimizers, training
+from microannima import metrics, optimizers, serialization, training
 from microannima.activations import (
     gelu,
     identity,
@@ -16,6 +16,14 @@ from microannima.activations import (
 from microannima.layers import dense, init_dense
 from microannima.losses import mean_absolute_error, mean_squared_error
 from microannima.models import DenseConfig, init_mlp, mlp
+from microannima.serialization import (
+    IncompatibleArtifactError,
+    InvalidParameterTreeError,
+    SerializationError,
+    SerializationFormatError,
+    load_parameters,
+    save_parameters,
+)
 from microannima.training import (
     evaluate,
     evaluate_step,
@@ -30,6 +38,10 @@ __version__ = version("microannima")
 __all__ = [
     "__version__",
     "DenseConfig",
+    "IncompatibleArtifactError",
+    "InvalidParameterTreeError",
+    "SerializationError",
+    "SerializationFormatError",
     "dense",
     "evaluate",
     "evaluate_step",
@@ -39,6 +51,7 @@ __all__ = [
     "init_dense",
     "init_mlp",
     "linear",
+    "load_parameters",
     "mean_absolute_error",
     "mean_squared_error",
     "metrics",
@@ -46,6 +59,8 @@ __all__ = [
     "optimizers",
     "predict_step",
     "relu",
+    "save_parameters",
+    "serialization",
     "sigmoid",
     "silu",
     "swish",

@@ -96,6 +96,7 @@ Predictions: [0, 1, 1, 0]
 |---|---|
 | Activations | Identity/linear, sigmoid, tanh, ReLU, GELU, and SiLU/Swish |
 | Models | Functional Dense layers and explicit Dense MLP composition |
+| Portability | Versioned safetensors parameter save/load with exact built-in tree reconstruction |
 | Evaluation | Named one-batch metrics and sample-weighted aggregation over generic batch iterables |
 | Optimization | Stateless SGD and explicit-state momentum SGD |
 | Prediction | Pure model outputs for one generic features batch |
@@ -104,6 +105,22 @@ Predictions: [0, 1, 1, 0]
 
 Detailed behavioral contracts live beside the implementation in source
 docstrings and tests.
+
+## Portable parameters
+
+`save_parameters` writes one safetensors file atomically, and `load_parameters`
+reconstructs exact built-in tuple, list, string-keyed dictionary, and `None`
+nodes with `jax.Array` leaves. Loaded arrays are always placed explicitly on the
+first CPU device, independent of the device used by the caller.
+
+Parameter leaves must use `float16` (`F16`), `bfloat16` (`BF16`), `float32`
+(`F32`), or `float64` (`F64`). Loading `F64` requires JAX X64 support.
+
+The format avoids executable deserialization and bounds header and manifest
+parsing. It does not limit the payload size of otherwise valid tensors and is
+not a sandbox for untrusted storage. Portable parameter files contain weights
+only: model configuration, callables, optimizer state, PRNG keys, and training
+progress belong to a separate future resumable-checkpoint contract.
 
 ## Scope and limitations
 
