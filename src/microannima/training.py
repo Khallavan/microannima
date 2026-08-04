@@ -13,6 +13,58 @@ from microannima import optimizers
 type PyTree = Any
 
 
+def train_epoch(
+    parameters: PyTree,
+    batches: Iterable[tuple[ArrayLike, ArrayLike]],
+    model: Callable[[ArrayLike, PyTree], Array],
+    loss: Callable[[ArrayLike, ArrayLike], Array],
+    learning_rate: ArrayLike,
+    /,
+) -> tuple[PyTree, Array]:
+    """Return final parameters and sample-weighted mean loss for one epoch.
+
+    Each batch must unpack as ``(features, targets)``. Its positive sample count
+    is taken from target axis zero before :func:`train_step` is called exactly
+    once. Updated parameters are threaded sequentially, and each pre-update scalar
+    batch mean loss is weighted by its sample count. The loss callable must return
+    a differentiable scalar batch mean, as required by :func:`train_step` and JAX.
+
+    Empty iterables, scalar targets, and zero-sized target batches raise
+    ``ValueError``. Other conversion, callable, autodiff, and SGD failures propagate
+    unchanged. Non-finite values are preserved by normal JAX arithmetic. This
+    iterable orchestration is intentionally a Python boundary outside ``jax.jit``;
+    use :func:`train_step` for JIT-compatible one-batch execution.
+    """
+    current_parameters = parameters
+    weighted_loss = jnp.asarray(0.0)
+    total_sample_count = 0
+
+    for batch in batches:
+        features, targets = batch
+        target_array = jnp.asarray(targets)
+        if target_array.ndim == 0:
+            raise ValueError("training targets must have a leading sample axis")
+        batch_sample_count = target_array.shape[0]
+        if batch_sample_count == 0:
+            raise ValueError("training batches must contain at least one sample")
+
+        current_parameters, batch_loss, _ = train_step(
+            current_parameters,
+            features,
+            targets,
+            model,
+            loss,
+            learning_rate,
+        )
+        weighted_loss = weighted_loss + batch_loss * batch_sample_count
+        total_sample_count += batch_sample_count
+
+    if total_sample_count == 0:
+        raise ValueError("training requires at least one batch")
+
+    return current_parameters, weighted_loss / total_sample_count
+
+
 def evaluate(
     parameters: PyTree,
     batches: Iterable[tuple[ArrayLike, ArrayLike]],
@@ -126,4 +178,4 @@ def train_step(
     return updated_parameters, loss_value, gradients
 
 
-__all__ = ["evaluate", "evaluate_step", "predict_step", "train_step"]
+__all__ = ["evaluate", "evaluate_step", "predict_step", "train_epoch", "train_step"]

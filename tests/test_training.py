@@ -14,6 +14,7 @@ from microannima import (
     evaluate_step,
     mean_squared_error,
     predict_step,
+    train_epoch,
     train_step,
 )
 
@@ -144,6 +145,236 @@ def test_train_step_jit_closure_matches_eager_execution() -> None:
     compiled = jax.jit(step)(parameters, features, targets, jnp.array(0.05))
 
     assert jax.tree.all(jax.tree.map(jnp.allclose, eager, compiled))
+
+
+def test_train_epoch_threads_parameters_and_weights_batch_losses_by_samples() -> None:
+    calls = {"model": 0, "loss": 0}
+
+    def model(features: ArrayLike, parameters: PyTree) -> Array:
+        calls["model"] += 1
+        return jnp.asarray(features) * parameters
+
+    def loss(predictions: ArrayLike, targets: ArrayLike) -> Array:
+        calls["loss"] += 1
+        return jnp.mean((jnp.asarray(predictions) - jnp.asarray(targets)) ** 2)
+
+    parameters, epoch_loss = train_epoch(
+        jnp.array(1.0),
+        [
+            (jnp.ones(1), jnp.zeros(1)),
+            (jnp.full(3, 2.0), jnp.zeros(3)),
+        ],
+        model,
+        loss,
+        0.1,
+    )
+
+    assert bool(jnp.allclose(parameters, jnp.array(0.16)))
+    assert bool(jnp.allclose(epoch_loss, jnp.array(2.17)))
+    assert calls == {"model": 2, "loss": 2}
+
+
+def test_train_epoch_accepts_one_shot_numpy_batches_without_mutating_inputs() -> None:
+    class OneShotBatches:
+        def __init__(self, batches: list[tuple[ArrayLike, ArrayLike]]) -> None:
+            self.batches = batches
+            self.iterations = 0
+
+        def __iter__(self) -> Iterator[tuple[ArrayLike, ArrayLike]]:
+            self.iterations += 1
+            if self.iterations > 1:
+                raise AssertionError("batches were replayed")
+            yield from self.batches
+
+    parameters = {"scale": jnp.array(0.5)}
+    batches: list[tuple[ArrayLike, ArrayLike]] = [
+        (np.array([1.0, 2.0]), np.array([0.0, 0.0])),
+        (np.array([3.0]), np.array([1.0])),
+    ]
+    iterable = OneShotBatches(batches)
+    original_parameters = jax.tree.map(jnp.copy, parameters)
+    original_batches = [
+        (np.copy(features), np.copy(targets)) for features, targets in batches
+    ]
+
+    def model(features: ArrayLike, values: PyTree) -> Array:
+        return jnp.asarray(features) * values["scale"]
+
+    first = train_epoch(
+        parameters, iterable, model, mean_squared_error, jnp.array(0.05)
+    )
+    second = train_epoch(
+        parameters, batches, model, mean_squared_error, jnp.array(0.05)
+    )
+
+    assert jax.tree.all(jax.tree.map(jnp.array_equal, first, second))
+    assert jax.tree.all(jax.tree.map(jnp.isfinite, first))
+    assert iterable.iterations == 1
+    assert jax.tree.all(jax.tree.map(jnp.array_equal, parameters, original_parameters))
+    assert all(
+        np.array_equal(current, original)
+        for batch, original_batch in zip(batches, original_batches, strict=True)
+        for current, original in zip(batch, original_batch, strict=True)
+    )
+
+
+@pytest.mark.parametrize("targets", [jnp.array(1.0), jnp.empty((0, 1))])
+def test_train_epoch_rejects_invalid_target_batch_before_train_step(
+    targets: Array,
+) -> None:
+    calls = 0
+
+    def model(features: ArrayLike, parameters: PyTree) -> Array:
+        nonlocal calls
+        calls += 1
+        del parameters
+        return jnp.asarray(features)
+
+    with pytest.raises(ValueError):
+        train_epoch({}, [(jnp.empty((0, 1)), targets)], model, mean_squared_error, 0.1)
+
+    assert calls == 0
+
+
+def test_train_epoch_rejects_an_empty_iterable_without_calling_model() -> None:
+    calls = 0
+
+    def model(features: ArrayLike, parameters: PyTree) -> Array:
+        nonlocal calls
+        calls += 1
+        del parameters
+        return jnp.asarray(features)
+
+    with pytest.raises(ValueError, match="at least one batch"):
+        train_epoch({}, iter(()), model, mean_squared_error, 0.1)
+
+    assert calls == 0
+
+
+@pytest.mark.parametrize("batch", [(jnp.ones(1),), (jnp.ones(1),) * 3])
+def test_train_epoch_propagates_native_malformed_batch_unpacking(
+    batch: tuple[Array, ...],
+) -> None:
+    with pytest.raises(ValueError, match="unpack"):
+        train_epoch(
+            {},
+            cast("list[tuple[ArrayLike, ArrayLike]]", [batch]),
+            linear_model,
+            mean_squared_error,
+            0.1,
+        )
+
+
+def test_train_epoch_propagates_target_conversion_failure() -> None:
+    failure = RuntimeError("conversion sentinel")
+
+    class InvalidTargets:
+        def __jax_array__(self) -> Array:
+            raise failure
+
+    with pytest.raises(RuntimeError, match="conversion sentinel") as raised:
+        train_epoch(
+            jnp.ones(1),
+            cast(
+                "list[tuple[ArrayLike, ArrayLike]]",
+                [(jnp.ones(1), InvalidTargets())],
+            ),
+            lambda features, parameters: jnp.asarray(features) * parameters,
+            mean_squared_error,
+            0.1,
+        )
+
+    assert raised.value is failure
+
+
+@pytest.mark.parametrize("boundary", ["model", "loss"])
+def test_train_epoch_propagates_delegated_callable_failure_identity(
+    boundary: str,
+) -> None:
+    failure = RuntimeError(f"{boundary} sentinel")
+
+    def model(features: ArrayLike, parameters: PyTree) -> Array:
+        if boundary == "model":
+            raise failure
+        return jnp.asarray(features) * parameters
+
+    def loss(predictions: ArrayLike, targets: ArrayLike) -> Array:
+        if boundary == "loss":
+            raise failure
+        return mean_squared_error(predictions, targets)
+
+    with pytest.raises(RuntimeError, match=f"{boundary} sentinel") as raised:
+        train_epoch(
+            jnp.ones(1),
+            [(jnp.ones(1), jnp.zeros(1))],
+            model,
+            loss,
+            0.1,
+        )
+
+    assert raised.value is failure
+
+
+@pytest.mark.parametrize(
+    ("parameters", "learning_rate", "error", "message"),
+    [
+        (jnp.ones(1), jnp.array([0.1]), ValueError, "learning_rate must be a scalar"),
+        (
+            jnp.array([1], dtype=jnp.int32),
+            0.1,
+            TypeError,
+            "grad requires real- or complex-valued inputs",
+        ),
+    ],
+)
+def test_train_epoch_propagates_sgd_and_autodiff_failures(
+    parameters: Array,
+    learning_rate: ArrayLike,
+    error: type[Exception],
+    message: str,
+) -> None:
+    with pytest.raises(error, match=message):
+        train_epoch(
+            parameters,
+            [(jnp.ones(1), jnp.zeros(1))],
+            lambda features, values: jnp.asarray(features) * values,
+            mean_squared_error,
+            learning_rate,
+        )
+
+
+@pytest.mark.parametrize("value", [jnp.nan, jnp.inf, -jnp.inf])
+def test_train_epoch_propagates_non_finite_losses_and_parameters(value: Array) -> None:
+    parameters, epoch_loss = train_epoch(
+        jnp.array(1.0),
+        [(jnp.ones(1), jnp.zeros(1))],
+        lambda features, current: jnp.asarray(features) * current,
+        lambda predictions, targets: jnp.asarray(value) * jnp.mean(predictions),
+        0.1,
+    )
+
+    if bool(jnp.isnan(value)):
+        assert bool(jnp.isnan(epoch_loss))
+        assert bool(jnp.isnan(parameters))
+    else:
+        assert bool(jnp.equal(epoch_loss, value))
+        assert bool(jnp.isinf(parameters))
+
+
+def test_train_epoch_has_exact_positional_only_signature() -> None:
+    signature = inspect.signature(train_epoch)
+
+    assert tuple(signature.parameters) == (
+        "parameters",
+        "batches",
+        "model",
+        "loss",
+        "learning_rate",
+    )
+    assert all(
+        parameter.kind is inspect.Parameter.POSITIONAL_ONLY
+        for parameter in signature.parameters.values()
+    )
 
 
 def test_train_step_propagates_model_errors() -> None:
