@@ -14,7 +14,8 @@ from microannima.activations import (
     tanh,
 )
 from microannima.layers import dense, init_dense
-from microannima.losses import mean_absolute_error, mean_squared_error
+from microannima.losses import mae, mean_absolute_error, mean_squared_error, mse
+from microannima.metrics import root_mean_squared_error
 from microannima.models import DenseConfig, init_mlp, mlp
 from microannima.serialization import (
     IncompatibleArtifactError,
@@ -52,13 +53,16 @@ __all__ = [
     "init_mlp",
     "linear",
     "load_parameters",
+    "mae",
     "mean_absolute_error",
     "mean_squared_error",
     "metrics",
     "mlp",
+    "mse",
     "optimizers",
     "predict_step",
     "relu",
+    "root_mean_squared_error",
     "save_parameters",
     "serialization",
     "sigmoid",

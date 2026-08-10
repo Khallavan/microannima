@@ -33,12 +33,15 @@ def test_package_exposes_intentional_public_api() -> None:
     layer_names = {"dense", "init_dense"}
 
     assert set(layers.__all__) == layer_names
-    loss_names = {"mean_absolute_error", "mean_squared_error"}
+    loss_names = {"mae", "mean_absolute_error", "mean_squared_error", "mse"}
 
     assert set(losses.__all__) == loss_names
     metric_names = {
+        "mae",
         "mean_absolute_error",
         "mean_squared_error",
+        "mse",
+        "rmse",
         "root_mean_squared_error",
     }
 
@@ -77,6 +80,7 @@ def test_package_exposes_intentional_public_api() -> None:
         "metrics",
         *model_names,
         "optimizers",
+        "root_mean_squared_error",
         *serialization_names,
         "serialization",
         *training_names,
@@ -100,7 +104,13 @@ def test_package_exposes_intentional_public_api() -> None:
     assert microannima.predict_step is training.predict_step
     assert microannima.train_epoch is training.train_epoch
     assert microannima.train_step is training.train_step
-    assert metrics.mean_squared_error is losses.mean_squared_error
-    assert metrics.mean_absolute_error is losses.mean_absolute_error
+    assert metrics.mse is losses.mse
+    assert metrics.mae is losses.mae
+    assert losses.mean_absolute_error is losses.mae
+    assert losses.mean_squared_error is losses.mse
+    assert metrics.mean_absolute_error is metrics.mae
+    assert metrics.mean_squared_error is metrics.mse
+    assert metrics.root_mean_squared_error is metrics.rmse
+    assert microannima.root_mean_squared_error is metrics.rmse
     for name in model_names:
         assert getattr(microannima, name) is getattr(models, name)

@@ -7,13 +7,13 @@ import pytest
 from jax import Array
 from jax.typing import ArrayLike
 
-from microannima import mean_absolute_error, mean_squared_error
+from microannima import mae, mse
 
 Loss = Callable[[ArrayLike, ArrayLike], Array]
 
 LOSSES: list[tuple[str, Loss, float]] = [
-    ("mean_squared_error", mean_squared_error, 5.25),
-    ("mean_absolute_error", mean_absolute_error, 1.75),
+    ("mse", mse, 5.25),
+    ("mae", mae, 1.75),
 ]
 
 
@@ -80,7 +80,7 @@ def test_losses_accept_real_numeric_inputs_with_jax_dtype_promotion(
     promoted_predictions = predictions.astype(promoted_dtype)
     promoted_targets = targets.astype(promoted_dtype)
     errors = promoted_predictions - promoted_targets
-    reference = jnp.mean(errors**2 if loss is mean_squared_error else jnp.abs(errors))
+    reference = jnp.mean(errors**2 if loss is mse else jnp.abs(errors))
 
     assert result.dtype == expected_dtype
     assert bool(jnp.allclose(result, reference))

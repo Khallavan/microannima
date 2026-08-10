@@ -31,7 +31,7 @@ updates its explicit parameter tree in a plain Python loop:
 import jax
 import jax.numpy as jnp
 
-from microannima import DenseConfig, init_mlp, mean_squared_error, mlp, optimizers, tanh
+from microannima import DenseConfig, init_mlp, mlp, mse, optimizers, tanh
 
 inputs = jnp.array(
     [[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]],
@@ -47,7 +47,7 @@ learning_rate = jnp.float32(0.1)
 
 def loss(current_parameters):
     predictions = mlp(inputs, current_parameters, layers)
-    return mean_squared_error(predictions, targets)
+    return mse(predictions, targets)
 
 
 loss_and_grad = jax.jit(jax.value_and_grad(loss))

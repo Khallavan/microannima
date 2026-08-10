@@ -28,26 +28,30 @@ def _regression_errors(
     return predicted_values.astype(dtype) - target_values.astype(dtype)
 
 
-def mean_squared_error(predictions: ArrayLike, targets: ArrayLike, /) -> Array:
+def mse(predictions: ArrayLike, targets: ArrayLike, /) -> Array:
     """Return the all-element mean squared error as a scalar JAX array.
 
     Predictions and targets must be non-empty, real numeric values with exactly
     the same shape. JAX promotes both inputs to a common floating dtype before
     subtraction.
     """
-    errors = _regression_errors(predictions, targets, "mean_squared_error")
+    errors = _regression_errors(predictions, targets, "mse")
     return jnp.mean(jnp.square(errors))
 
 
-def mean_absolute_error(predictions: ArrayLike, targets: ArrayLike, /) -> Array:
+def mae(predictions: ArrayLike, targets: ArrayLike, /) -> Array:
     """Return the all-element mean absolute error as a scalar JAX array.
 
     Predictions and targets must be non-empty, real numeric values with exactly
     the same shape. JAX promotes both inputs to a common floating dtype before
     subtraction.
     """
-    errors = _regression_errors(predictions, targets, "mean_absolute_error")
+    errors = _regression_errors(predictions, targets, "mae")
     return jnp.mean(jnp.abs(errors))
 
 
-__all__ = ["mean_absolute_error", "mean_squared_error"]
+mean_absolute_error = mae
+mean_squared_error = mse
+
+
+__all__ = ["mae", "mean_absolute_error", "mean_squared_error", "mse"]

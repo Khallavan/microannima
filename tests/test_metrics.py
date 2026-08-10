@@ -8,33 +8,33 @@ from jax import Array
 from jax.typing import ArrayLike
 
 from microannima import metrics
-from microannima.losses import mean_absolute_error, mean_squared_error
+from microannima.losses import mae, mse
 
 Metric = Callable[[ArrayLike, ArrayLike], Array]
 
 METRICS: list[tuple[str, Metric]] = [
-    ("mean_squared_error", metrics.mean_squared_error),
-    ("root_mean_squared_error", metrics.root_mean_squared_error),
-    ("mean_absolute_error", metrics.mean_absolute_error),
+    ("mse", metrics.mse),
+    ("rmse", metrics.rmse),
+    ("mae", metrics.mae),
 ]
 
 
 def test_shared_metrics_are_the_existing_loss_functions() -> None:
-    assert metrics.mean_squared_error is mean_squared_error
-    assert metrics.mean_absolute_error is mean_absolute_error
+    assert metrics.mse is mse
+    assert metrics.mae is mae
 
 
-def test_root_mean_squared_error_is_scalar_sqrt_of_shared_mse() -> None:
+def test_rmse_is_scalar_sqrt_of_shared_mse() -> None:
     predictions = jnp.array([[1.0, 2.0], [3.0, 6.0]])
     targets = jnp.array([[0.0, 2.0], [5.0, 2.0]])
 
-    result = metrics.root_mean_squared_error(predictions, targets)
-    expected = jnp.sqrt(mean_squared_error(predictions, targets))
+    result = metrics.rmse(predictions, targets)
+    expected = jnp.sqrt(mse(predictions, targets))
 
     assert isinstance(result, Array)
     assert result.shape == ()
     assert bool(jnp.array_equal(result, expected))
-    assert metrics.root_mean_squared_error(3.0, 1.0).shape == ()
+    assert metrics.rmse(3.0, 1.0).shape == ()
 
 
 @pytest.mark.parametrize(("name", "metric"), METRICS)
@@ -67,14 +67,14 @@ def test_metrics_require_exact_shapes_without_broadcasting(
         ),
     ],
 )
-def test_root_mean_squared_error_accepts_shared_real_numeric_dtypes(
+def test_rmse_accepts_shared_real_numeric_dtypes(
     predictions: Array, targets: Array
 ) -> None:
-    mse = mean_squared_error(predictions, targets)
-    result = metrics.root_mean_squared_error(predictions, targets)
+    squared_error = mse(predictions, targets)
+    result = metrics.rmse(predictions, targets)
 
-    assert result.dtype == mse.dtype
-    assert bool(jnp.array_equal(result, jnp.sqrt(mse)))
+    assert result.dtype == squared_error.dtype
+    assert bool(jnp.array_equal(result, jnp.sqrt(squared_error)))
 
 
 @pytest.mark.parametrize(("name", "metric"), METRICS)

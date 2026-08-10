@@ -1,7 +1,7 @@
 import jax
 import jax.numpy as jnp
 
-from microannima import DenseConfig, init_mlp, mean_squared_error, mlp, optimizers, tanh
+from microannima import DenseConfig, init_mlp, mlp, mse, optimizers, tanh
 
 
 def test_mlp_learns_deterministic_synthetic_regression_under_jit() -> None:
@@ -23,7 +23,7 @@ def test_mlp_learns_deterministic_synthetic_regression_under_jit() -> None:
     steps = 300
 
     def loss(parameters):
-        return mean_squared_error(mlp(features, parameters, layers), targets)
+        return mse(mlp(features, parameters, layers), targets)
 
     def all_finite(tree):
         return jnp.all(
