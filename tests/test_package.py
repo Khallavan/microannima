@@ -80,6 +80,7 @@ def test_package_exposes_intentional_public_api() -> None:
         "metrics",
         *model_names,
         "optimizers",
+        "rmse",
         "root_mean_squared_error",
         *serialization_names,
         "serialization",
@@ -111,6 +112,7 @@ def test_package_exposes_intentional_public_api() -> None:
     assert metrics.mean_absolute_error is metrics.mae
     assert metrics.mean_squared_error is metrics.mse
     assert metrics.root_mean_squared_error is metrics.rmse
+    assert microannima.rmse is metrics.rmse
     assert microannima.root_mean_squared_error is metrics.rmse
     for name in model_names:
         assert getattr(microannima, name) is getattr(models, name)
