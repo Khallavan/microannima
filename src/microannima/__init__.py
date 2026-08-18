@@ -14,7 +14,14 @@ from microannima.activations import (
     tanh,
 )
 from microannima.layers import dense, init_dense
-from microannima.losses import mae, mean_absolute_error, mean_squared_error, mse
+from microannima.losses import (
+    bce_with_logits,
+    binary_cross_entropy_with_logits,
+    mae,
+    mean_absolute_error,
+    mean_squared_error,
+    mse,
+)
 from microannima.metrics import rmse, root_mean_squared_error
 from microannima.models import DenseConfig, init_mlp, mlp
 from microannima.serialization import (
@@ -43,6 +50,8 @@ __all__ = [
     "InvalidParameterTreeError",
     "SerializationError",
     "SerializationFormatError",
+    "bce_with_logits",
+    "binary_cross_entropy_with_logits",
     "dense",
     "evaluate",
     "evaluate_step",

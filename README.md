@@ -95,6 +95,7 @@ Predictions: [0, 1, 1, 0]
 | Area | Available building blocks |
 |---|---|
 | Activations | Identity/linear, sigmoid, tanh, ReLU, GELU, and SiLU/Swish |
+| Losses | Scalar MSE/MAE and stable BCE with logits for exact-shape hard-binary targets |
 | Models | Functional Dense layers and explicit Dense MLP composition |
 | Portability | Versioned safetensors parameter save/load with exact built-in tree reconstruction |
 | Evaluation | Named one-batch metrics and sample-weighted aggregation over generic batch iterables |

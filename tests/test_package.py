@@ -33,7 +33,14 @@ def test_package_exposes_intentional_public_api() -> None:
     layer_names = {"dense", "init_dense"}
 
     assert set(layers.__all__) == layer_names
-    loss_names = {"mae", "mean_absolute_error", "mean_squared_error", "mse"}
+    loss_names = {
+        "bce_with_logits",
+        "binary_cross_entropy_with_logits",
+        "mae",
+        "mean_absolute_error",
+        "mean_squared_error",
+        "mse",
+    }
 
     assert set(losses.__all__) == loss_names
     metric_names = {
@@ -109,8 +116,12 @@ def test_package_exposes_intentional_public_api() -> None:
     assert metrics.mae is losses.mae
     assert losses.mean_absolute_error is losses.mae
     assert losses.mean_squared_error is losses.mse
+    assert losses.binary_cross_entropy_with_logits is losses.bce_with_logits
     assert metrics.mean_absolute_error is metrics.mae
     assert metrics.mean_squared_error is metrics.mse
+    assert microannima.binary_cross_entropy_with_logits is microannima.bce_with_logits
+    assert not hasattr(metrics, "bce_with_logits")
+    assert not hasattr(metrics, "binary_cross_entropy_with_logits")
     assert metrics.root_mean_squared_error is metrics.rmse
     assert microannima.rmse is metrics.rmse
     assert microannima.root_mean_squared_error is metrics.rmse

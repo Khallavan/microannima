@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from inspect import Parameter, signature
 from typing import cast
 
 import jax
@@ -7,7 +8,7 @@ import pytest
 from jax import Array
 from jax.typing import ArrayLike
 
-from microannima import mae, mse
+from microannima import bce_with_logits, mae, mse
 
 Loss = Callable[[ArrayLike, ArrayLike], Array]
 
@@ -162,3 +163,189 @@ def test_losses_support_jit_vmap_and_autodiff(
     assert target_gradient.shape == targets.shape
     assert bool(jnp.all(jnp.isfinite(prediction_gradient)))
     assert bool(jnp.array_equal(target_gradient, -prediction_gradient))
+
+
+def test_bce_with_logits_has_exact_scalar_api() -> None:
+    loss_signature = signature(bce_with_logits)
+    parameters = list(loss_signature.parameters.values())
+
+    assert [
+        (parameter.name, parameter.annotation, parameter.kind, parameter.default)
+        for parameter in parameters
+    ] == [
+        ("logits", ArrayLike, Parameter.POSITIONAL_ONLY, Parameter.empty),
+        ("targets", ArrayLike, Parameter.POSITIONAL_ONLY, Parameter.empty),
+    ]
+    assert loss_signature.return_annotation is Array
+
+    result = bce_with_logits(0.0, 0.0)
+
+    assert isinstance(result, Array)
+    assert result.shape == ()
+    with pytest.raises(TypeError, match="positional-only"):
+        cast(Callable[..., Array], bce_with_logits)(logits=0.0, targets=0.0)
+
+
+def test_bce_with_logits_matches_analytical_log_two_case() -> None:
+    logits = jnp.zeros((2, 2), dtype=jnp.float32)
+    targets = jnp.array([[False, True], [True, False]])
+
+    result = bce_with_logits(logits, targets)
+
+    assert bool(jnp.allclose(result, jnp.log(jnp.array(2.0))))
+
+
+def test_bce_with_logits_means_all_vector_and_column_elements() -> None:
+    logits = jnp.array([0.0, jnp.log(3.0)])
+    targets = jnp.array([0.0, 1.0])
+    expected = (jnp.log(2.0) + jnp.log(4.0 / 3.0)) / 2
+
+    vector_result = bce_with_logits(logits, targets)
+    column_result = bce_with_logits(logits[:, None], targets[:, None])
+
+    assert vector_result.shape == ()
+    assert column_result.shape == ()
+    assert bool(jnp.allclose(vector_result, expected))
+    assert bool(jnp.allclose(column_result, expected))
+
+
+def test_bce_with_logits_requires_nonempty_exact_shapes() -> None:
+    eager_and_compiled = (
+        bce_with_logits,
+        jax.jit(bce_with_logits),
+    )
+
+    for loss in eager_and_compiled:
+        with pytest.raises(ValueError, match="must have exactly the same shape"):
+            loss(jnp.ones((2, 1)), jnp.ones((2,)))
+        with pytest.raises(ValueError, match="must contain at least one element"):
+            loss(jnp.empty((0, 1)), jnp.empty((0, 1)))
+
+
+@pytest.mark.parametrize(
+    "targets",
+    [
+        jnp.array([False, True]),
+        jnp.array([0, 1], dtype=jnp.int32),
+        jnp.array([0.0, 1.0], dtype=jnp.float16),
+    ],
+)
+def test_bce_with_logits_accepts_hard_target_dtypes(
+    targets: Array,
+) -> None:
+    logits = jnp.array([-2, 2], dtype=jnp.int32)
+    dtype = jnp.result_type(logits, targets, 0.0)
+    promoted_logits = logits.astype(dtype)
+    promoted_targets = targets.astype(dtype)
+    expected = jnp.mean(
+        jnp.logaddexp(jnp.asarray(0, dtype=dtype), promoted_logits)
+        - promoted_targets * promoted_logits
+    )
+
+    result = bce_with_logits(logits, targets)
+
+    assert result.dtype == dtype
+    assert bool(jnp.allclose(result, expected))
+
+
+@pytest.mark.parametrize(
+    "targets",
+    [
+        jnp.array([0.0, 0.5]),
+        jnp.array([-1, 1]),
+        jnp.array([0, 2]),
+        jnp.array([0.0, jnp.nan]),
+        jnp.array([jnp.inf, 1.0]),
+        jnp.array([0.0, -jnp.inf]),
+    ],
+)
+def test_bce_with_logits_rejects_invalid_concrete_targets(
+    targets: Array,
+) -> None:
+    with pytest.raises(ValueError, match="finite binary values 0 or 1"):
+        bce_with_logits(jnp.zeros(2), targets)
+
+
+@pytest.mark.parametrize(
+    ("logits", "targets"),
+    [
+        (jnp.array([1 + 2j]), jnp.array([1.0])),
+        (jnp.array([1.0]), jnp.array([1 + 2j])),
+    ],
+)
+def test_bce_with_logits_rejects_complex_inputs(logits: Array, targets: Array) -> None:
+    for loss in (
+        bce_with_logits,
+        jax.jit(bce_with_logits),
+    ):
+        with pytest.raises(TypeError, match="requires real numeric inputs"):
+            loss(logits, targets)
+
+
+def test_bce_with_logits_propagates_nonfinite_logits() -> None:
+    logits = jnp.array([-jnp.inf, jnp.inf, jnp.nan])
+    targets = jnp.array([1.0, 0.0, 1.0])
+
+    for logit, target in zip(logits, targets, strict=True):
+        result = bce_with_logits(logit, target)
+        expected = jnp.logaddexp(0, logit) - target * logit
+
+        assert bool(jnp.allclose(result, expected, equal_nan=True))
+
+
+@pytest.mark.parametrize(
+    ("targets", "expected_loss", "expected_gradient"),
+    [
+        (jnp.array([0.0, 1.0]), 0.0, jnp.array([0.0, 0.0])),
+        (jnp.array([1.0, 0.0]), 1000.0, jnp.array([-0.5, 0.5])),
+    ],
+)
+def test_bce_with_logits_is_stable_for_extreme_finite_logits(
+    targets: Array, expected_loss: float, expected_gradient: Array
+) -> None:
+    logits = jnp.array([-1000.0, 1000.0])
+
+    result, gradient = jax.value_and_grad(bce_with_logits)(logits, targets)
+
+    assert bool(jnp.isfinite(result))
+    assert bool(jnp.all(jnp.isfinite(gradient)))
+    assert bool(jnp.allclose(result, expected_loss))
+    assert bool(jnp.allclose(gradient, expected_gradient))
+
+
+def test_bce_with_logits_is_deterministic_and_preserves_inputs() -> None:
+    logits = [[-2.0, 0.0], [2.0, 4.0]]
+    targets = [[0.0, 1.0], [1.0, 0.0]]
+    original_logits = [row.copy() for row in logits]
+    original_targets = [row.copy() for row in targets]
+
+    first = bce_with_logits(cast(ArrayLike, logits), cast(ArrayLike, targets))
+    second = bce_with_logits(cast(ArrayLike, logits), cast(ArrayLike, targets))
+
+    assert logits == original_logits
+    assert targets == original_targets
+    assert bool(jnp.array_equal(first, second))
+
+
+def test_bce_with_logits_supports_jit_vmap_and_autodiff() -> None:
+    logits = jnp.array([[-2.0, 0.0], [1.0, 3.0]])
+    targets = jnp.array([[0.0, 1.0], [1.0, 0.0]])
+    eager = bce_with_logits(logits, targets)
+
+    compiled = jax.jit(bce_with_logits)(logits, targets)
+    vmapped = jax.vmap(bce_with_logits)(logits, targets)
+    value, gradient = jax.jit(jax.value_and_grad(bce_with_logits))(logits, targets)
+    expected_gradient = (jax.nn.sigmoid(logits) - targets) / logits.size
+
+    assert bool(jnp.allclose(compiled, eager))
+    assert vmapped.shape == (2,)
+    assert bool(
+        jnp.allclose(
+            vmapped,
+            jnp.array([bce_with_logits(logits[i], targets[i]) for i in range(2)]),
+        )
+    )
+    assert bool(jnp.allclose(value, eager))
+    assert gradient.shape == logits.shape
+    assert bool(jnp.all(jnp.isfinite(gradient)))
+    assert bool(jnp.allclose(gradient, expected_gradient))
