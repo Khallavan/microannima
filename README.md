@@ -138,3 +138,7 @@ uv run ruff check .
 uv run ty check
 uv run pytest
 ```
+
+## License
+
+MicroANNima is licensed under the [MIT License](LICENSE).
