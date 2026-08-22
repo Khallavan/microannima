@@ -6,11 +6,29 @@ Dense MLP composition, losses, metrics, and optimizers.
 
 ## Install
 
-Install the default CPU-compatible environment and run the tests:
+MicroANNima is available only from a local repository checkout; it is not
+published to a package index.
+
+For development, clone the repository and create the default CPU-compatible
+environment:
 
 ```bash
+git clone <repository-url>
+cd ann-microframework
 uv sync
-JAX_PLATFORMS=cpu uv run pytest -m "not cuda"
+```
+
+From an existing local checkout, install the package into the current
+environment:
+
+```bash
+uv pip install .
+```
+
+For editable development instead:
+
+```bash
+uv pip install -e .
 ```
 
 On a supported Linux system with an NVIDIA GPU and compatible driver, install
