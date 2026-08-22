@@ -36,6 +36,7 @@ def test_package_exposes_intentional_public_api() -> None:
     loss_names = {
         "bce_with_logits",
         "binary_cross_entropy_with_logits",
+        "cross_entropy_with_logits",
         "mae",
         "mean_absolute_error",
         "mean_squared_error",
@@ -120,6 +121,10 @@ def test_package_exposes_intentional_public_api() -> None:
     assert metrics.mean_absolute_error is metrics.mae
     assert metrics.mean_squared_error is metrics.mse
     assert microannima.binary_cross_entropy_with_logits is microannima.bce_with_logits
+    assert not hasattr(losses, "categorical_cross_entropy_with_logits")
+    assert not hasattr(losses, "ce_with_logits")
+    assert not hasattr(microannima, "categorical_cross_entropy_with_logits")
+    assert not hasattr(microannima, "ce_with_logits")
     assert not hasattr(metrics, "bce_with_logits")
     assert not hasattr(metrics, "binary_cross_entropy_with_logits")
     assert metrics.root_mean_squared_error is metrics.rmse

@@ -17,6 +17,7 @@ from microannima.layers import dense, init_dense
 from microannima.losses import (
     bce_with_logits,
     binary_cross_entropy_with_logits,
+    cross_entropy_with_logits,
     mae,
     mean_absolute_error,
     mean_squared_error,
@@ -52,6 +53,7 @@ __all__ = [
     "SerializationFormatError",
     "bce_with_logits",
     "binary_cross_entropy_with_logits",
+    "cross_entropy_with_logits",
     "dense",
     "evaluate",
     "evaluate_step",

@@ -1,7 +1,7 @@
 """Pure losses provided by MicroANNima."""
 
 import jax.numpy as jnp
-from jax import Array, core
+from jax import Array, core, nn
 from jax.typing import ArrayLike
 
 
@@ -92,6 +92,55 @@ def bce_with_logits(
     return jnp.mean(losses)
 
 
+def cross_entropy_with_logits(
+    logits: ArrayLike,
+    targets: ArrayLike,
+    /,
+) -> Array:
+    """Return stable mean multiclass cross-entropy from logits.
+
+    Logits must have shape ``(..., classes)`` with at least two classes. Targets
+    must be non-empty signed or unsigned integer class indices with shape
+    ``logits.shape[:-1]``. Concrete targets are validated in ``[0, classes)``;
+    target validity is a caller precondition under JAX tracing.
+    """
+    logit_values = jnp.asarray(logits)
+    target_values = jnp.asarray(targets)
+
+    if logit_values.ndim == 0:
+        raise ValueError("cross_entropy_with_logits logits need at least one dimension")
+    classes = logit_values.shape[-1]
+    if classes < 2:
+        raise ValueError("cross_entropy_with_logits logits need at least two classes")
+    if target_values.shape != logit_values.shape[:-1]:
+        raise ValueError(
+            "cross_entropy_with_logits targets must exactly match logits.shape[:-1], "
+            f"got {target_values.shape} and {logit_values.shape[:-1]}"
+        )
+    if target_values.size == 0:
+        raise ValueError("cross_entropy_with_logits targets must be non-empty")
+    if jnp.iscomplexobj(logit_values):
+        raise TypeError("cross_entropy_with_logits requires real logits")
+    if not jnp.issubdtype(target_values.dtype, jnp.integer):
+        raise TypeError(
+            "cross_entropy_with_logits targets must have a signed or unsigned "
+            "integer dtype"
+        )
+    if not isinstance(target_values, core.Tracer):
+        valid_targets = jnp.all((target_values >= 0) & (target_values < classes))
+        if not bool(valid_targets):
+            raise ValueError(
+                f"cross_entropy_with_logits targets must be in [0, {classes})"
+            )
+
+    dtype = jnp.result_type(logit_values, 0.0)
+    log_probabilities = nn.log_softmax(logit_values.astype(dtype), axis=-1)
+    target_log_probabilities = jnp.take_along_axis(
+        log_probabilities, target_values[..., None], axis=-1
+    )[..., 0]
+    return -jnp.mean(target_log_probabilities)
+
+
 binary_cross_entropy_with_logits = bce_with_logits
 mean_absolute_error = mae
 mean_squared_error = mse
@@ -100,6 +149,7 @@ mean_squared_error = mse
 __all__ = [
     "bce_with_logits",
     "binary_cross_entropy_with_logits",
+    "cross_entropy_with_logits",
     "mae",
     "mean_absolute_error",
     "mean_squared_error",
