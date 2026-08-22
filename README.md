@@ -95,7 +95,7 @@ Predictions: [0, 1, 1, 0]
 | Area | Available building blocks |
 |---|---|
 | Activations | Identity/linear, sigmoid, tanh, ReLU, GELU, and SiLU/Swish |
-| Losses | Scalar MSE/MAE and stable BCE with logits for exact-shape hard-binary targets |
+| Losses | Scalar MSE/MAE, stable BCE with logits for exact-shape hard-binary targets, and stable multiclass cross-entropy with integer class indices |
 | Models | Functional Dense layers and explicit Dense MLP composition |
 | Portability | Versioned safetensors parameter save/load with exact built-in tree reconstruction |
 | Evaluation | Named one-batch metrics and sample-weighted aggregation over generic batch iterables |
@@ -106,6 +106,15 @@ Predictions: [0, 1, 1, 0]
 
 Detailed behavioral contracts live beside the implementation in source
 docstrings and tests.
+
+## Educational notebooks
+
+| Notebook | Learning outcome |
+|---|---|
+| [XOR quickstart](notebooks/01_xor_quickstart.ipynb) | Train, evaluate, and predict with an MLP while keeping parameters and initialization explicit. |
+| [Nonlinear regression](notebooks/02_nonlinear_regression.ipynb) | Fit noisy `sin(x)` data, compare regression metrics, and round-trip portable parameters. |
+| [Binary classification](notebooks/03_binary_classification.ipynb) | Train from raw logits with stable binary cross-entropy, then convert logits into held-out class decisions. |
+| [Iris multiclass classification](notebooks/04_iris_multiclass_classification.ipynb) | Prevent preprocessing leakage and train three-class logits with integer labels and multiclass cross-entropy. |
 
 ## Portable parameters
 
@@ -121,7 +130,7 @@ The format avoids executable deserialization and bounds header and manifest
 parsing. It does not limit the payload size of otherwise valid tensors and is
 not a sandbox for untrusted storage. Portable parameter files contain weights
 only: model configuration, callables, optimizer state, PRNG keys, and training
-progress belong to a separate future resumable-checkpoint contract.
+progress are outside this format and require a separate checkpoint contract.
 
 ## Scope and limitations
 
