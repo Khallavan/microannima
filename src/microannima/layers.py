@@ -3,8 +3,11 @@
 from math import sqrt
 
 import jax.numpy as jnp
+import numpy as np
 from jax import Array, random
 from jax.typing import ArrayLike, DTypeLike
+
+_FLOAT32_DTYPE: np.dtype[np.float32] = np.dtype("float32")
 
 
 def dense(
@@ -62,7 +65,7 @@ def init_dense(
     /,
     *,
     use_bias: bool = True,
-    dtype: DTypeLike = jnp.float32,
+    dtype: DTypeLike = _FLOAT32_DTYPE,
 ) -> tuple[Array, Array | None]:
     """Initialize a Dense kernel with Glorot-uniform weights.
 
@@ -72,7 +75,7 @@ def init_dense(
     _positive_dimension(in_features, "in_features")
     _positive_dimension(out_features, "out_features")
 
-    resolved_dtype = jnp.dtype(dtype)
+    resolved_dtype: np.dtype = jnp.dtype(dtype)
     if not jnp.issubdtype(resolved_dtype, jnp.floating):
         raise TypeError(
             "init_dense dtype must be a real floating-point dtype, "

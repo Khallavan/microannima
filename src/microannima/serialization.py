@@ -6,7 +6,7 @@ import struct
 import tempfile
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, cast
+from typing import Protocol, cast
 
 import jax
 import numpy as np
@@ -14,7 +14,30 @@ from jax import Array
 from safetensors import SafetensorError, safe_open
 from safetensors.numpy import save_file
 
-type ParameterTree = Any
+type ParameterTree = (
+    Array
+    | None
+    | tuple[ParameterTree, ...]
+    | list[ParameterTree]
+    | dict[str, ParameterTree]
+)
+
+
+class _SaveFile(Protocol):
+    def __call__(
+        self,
+        tensors: dict[str, np.ndarray],
+        filename: str | os.PathLike[str],
+        *,
+        metadata: dict[str, str] | None = None,
+    ) -> None: ...
+
+
+class _TensorReader(Protocol):
+    def get_tensor(self, name: str) -> np.ndarray: ...
+
+
+_save_file = cast(_SaveFile, save_file)
 
 _MAX_HEADER_BYTES = 16 * 1024 * 1024
 _MAX_MANIFEST_BYTES = 1024 * 1024
@@ -156,7 +179,7 @@ def _build_manifest(parameters: object) -> tuple[dict[str, np.ndarray], str]:
 def _write_safetensors(
     tensors: dict[str, np.ndarray], path: Path, metadata: dict[str, str]
 ) -> None:
-    save_file(tensors, path, metadata=metadata)
+    _save_file(tensors, path, metadata=metadata)
 
 
 def save_parameters(parameters: ParameterTree, path: str | os.PathLike[str], /) -> None:
@@ -271,7 +294,7 @@ def _parse_manifest(text: str) -> dict[str, object]:
     return manifest
 
 
-def _checked_tensor_size(shape: list[Any], dtype: str) -> None:
+def _checked_tensor_size(shape: list[object], dtype: str) -> None:
     elements = 1
     for dimension in shape:
         if type(dimension) is not int or dimension < 0:
@@ -301,7 +324,7 @@ def _validate_manifest(
             )
         if type(node) is not dict or type(node.get("type")) is not str:
             raise SerializationFormatError("invalid manifest node")
-        node = cast(dict[str, Any], node)
+        node = cast(dict[str, object], node)
         node_type = node["type"]
         if node_type == "none":
             if set(node) != {"type"}:
@@ -356,7 +379,7 @@ def _validate_manifest(
                 raise SerializationFormatError(f"unsupported tensor dtype {dtype!r}")
             if len(shape) > _MAX_RANK:
                 raise SerializationFormatError(f"tensor rank exceeds {_MAX_RANK}")
-            _checked_tensor_size(shape, dtype)
+            _checked_tensor_size(cast(list[object], shape), dtype)
             if name in tensor_nodes or len(tensor_nodes) >= _MAX_TENSORS:
                 raise SerializationFormatError("invalid tensor names or tensor count")
             tensor_nodes[name] = node
@@ -383,21 +406,30 @@ def _validate_manifest(
     return tensor_nodes
 
 
-def _materialize_tensor(handle: Any, name: str) -> np.ndarray:
+def _materialize_tensor(handle: _TensorReader, name: str) -> np.ndarray:
     return handle.get_tensor(name)
 
 
-def _reconstruct(node: dict[str, Any], tensors: Mapping[str, Array]) -> ParameterTree:
+def _reconstruct(
+    node: dict[str, object], tensors: Mapping[str, Array]
+) -> ParameterTree:
     node_type = node["type"]
     if node_type == "none":
         return None
     if node_type == "tensor":
-        return tensors[node["name"]]
+        return tensors[cast(str, node["name"])]
+    items = cast(list[object], node["items"])
     if node_type == "tuple":
-        return tuple(_reconstruct(item, tensors) for item in node["items"])
+        return tuple(
+            _reconstruct(cast(dict[str, object], item), tensors) for item in items
+        )
     if node_type == "list":
-        return [_reconstruct(item, tensors) for item in node["items"]]
-    return {key: _reconstruct(item, tensors) for key, item in node["items"]}
+        return [_reconstruct(cast(dict[str, object], item), tensors) for item in items]
+    entries = cast(list[list[object]], items)
+    return {
+        cast(str, key): _reconstruct(cast(dict[str, object], item), tensors)
+        for key, item in entries
+    }
 
 
 def load_parameters(path: str | os.PathLike[str], /) -> ParameterTree:

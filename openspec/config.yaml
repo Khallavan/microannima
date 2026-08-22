@@ -1,0 +1,101 @@
+schema: spec-driven
+
+artifact_store:
+  mode: openspec
+
+context: |
+  Project: MicroANNima, an educational and domain-agnostic JAX microframework.
+  Stack: Python 3.13, uv, uv_build, JAX, and safetensors; the package uses a src layout.
+  Architecture: Pure JAX numerical primitives with explicit parameters, optimizer state, and PRNG keys; Python orchestration surrounds JIT-compatible one-batch operations.
+  Boundaries: The core is independent of datasets, loaders, PyTorch, Jupyter, and domain semantics; parameter files are portable weights-only artifacts.
+  Testing: pytest covers the numerical API, training, serialization, package exports, backends, and executable notebooks.
+  Quality: Ruff formats and lints; ty provides static type checking; uv is the dependency and command runner.
+  Workflow: Automatic SDD execution uses ask-on-risk delivery and a 400 changed-line review budget.
+
+# No explicit strict-TDD marker or SDD config existed; pytest is configured, so
+# strict TDD defaults to enabled under the sdd-init decision gate.
+strict_tdd: true
+
+review:
+  changed_line_budget: 400
+  stop_for_approval_before_exceeding: true
+
+delivery:
+  execution_mode: auto
+  strategy: ask-on-risk
+
+testing:
+  detected: 2026-08-22
+  strict_tdd: true
+  test_command: 'JAX_PLATFORMS=cpu uv run pytest -m "not cuda"'
+  coverage_command: "—"
+  lint_command: "uv run ruff check ."
+  type_check_command: "uv run ty check"
+  format_command: "uv run ruff format --check ."
+  build_command: "uv build"
+  test_runner:
+    available: true
+    command: 'JAX_PLATFORMS=cpu uv run pytest -m "not cuda"'
+    framework: pytest 9.1.1
+    configured_testpaths: tests
+    collection: "338 tests collected; 337 CPU tests selected and 1 CUDA test deselected"
+  layers:
+    unit:
+      available: true
+      tool: pytest
+      command: 'JAX_PLATFORMS=cpu uv run pytest -m "not cuda"'
+      note: "Focused tests cover activations, layers, losses, metrics, models, optimizers, training, serialization, package exports, and the CPU backend."
+    integration:
+      available: true
+      tool: "pytest executable-notebook harness"
+      command: 'JAX_PLATFORMS=cpu uv run pytest -m "not cuda" tests/test_notebooks.py'
+      note: "The notebook harness parses and executes the classification notebooks in ordered plain-Python cells; no separate integration framework is configured."
+    e2e:
+      available: false
+      tool: "—"
+      command: "—"
+  coverage:
+    available: false
+    command: "—"
+    note: "pytest-cov and coverage configuration are not declared."
+  quality:
+    linter:
+      available: true
+      command: "uv run ruff check ."
+      version: "ruff 0.16.0"
+    type_checker:
+      available: true
+      command: "uv run ty check"
+      version: "ty 0.0.64"
+    formatter:
+      available: true
+      command: "uv run ruff format --check ."
+      version: "ruff 0.16.0"
+
+rules:
+  global:
+    - Use neutral professional English for technical artifacts.
+    - Preserve pure JAX transformations and thread parameters, optimizer state, and PRNG keys explicitly.
+    - Keep the core independent of datasets, loaders, PyTorch, Jupyter, and domain semantics.
+    - Use uv for dependency management and command execution.
+    - Keep behavior-first tests with implementation changes and avoid speculative public API expansion.
+    - Stop for approval before planned or actual changes exceed the 400 changed-line review budget.
+  proposal:
+    - Include rollback planning for risky changes and identify the affected architectural boundary.
+  specs:
+    - Use Given/When/Then scenarios and RFC 2119 keywords (MUST, SHALL, SHOULD, MAY).
+  design:
+    - Document architecture decisions and tradeoffs; include sequence diagrams for complex flows.
+  tasks:
+    - Group work by phase, use hierarchical numbering, and keep tasks completable in one session.
+  apply:
+    tdd: true
+    test_command: 'JAX_PLATFORMS=cpu uv run pytest -m "not cuda"'
+    guidelines:
+      - Follow existing functional JAX and explicit-state patterns.
+  verify:
+    test_command: 'JAX_PLATFORMS=cpu uv run pytest -m "not cuda"'
+    build_command: "uv build"
+    coverage_threshold: 0
+  archive:
+    - Warn before merging destructive deltas into the main specifications.

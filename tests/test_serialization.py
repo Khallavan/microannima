@@ -1,13 +1,14 @@
 import json
 import struct
 from pathlib import Path
-from typing import Any
+from typing import Protocol, cast
 
 import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
 from jax import Array
+from jax.typing import DTypeLike
 from safetensors.numpy import save_file
 
 import microannima.serialization as serialization
@@ -19,6 +20,19 @@ from microannima import (
     load_parameters,
     save_parameters,
 )
+
+
+class _SaveFile(Protocol):
+    def __call__(
+        self,
+        tensors: dict[str, np.ndarray],
+        filename: str | Path,
+        *,
+        metadata: dict[str, str] | None = None,
+    ) -> None: ...
+
+
+_save_file = cast(_SaveFile, save_file)
 
 
 def _metadata(path: Path) -> dict[str, str]:
@@ -43,7 +57,7 @@ def _artifact(
         "microannima.schema": schema,
         **(extra_metadata or {}),
     }
-    save_file(tensors or {}, path, metadata=metadata)
+    _save_file(tensors or {}, path, metadata=metadata)
 
 
 def test_round_trip_preserves_exact_builtin_containers_and_jax_leaves(
@@ -54,8 +68,14 @@ def test_round_trip_preserves_exact_builtin_containers_and_jax_leaves(
         [jnp.array([0.0, 1.0], dtype=jnp.float16), ()],
     )
 
-    save_parameters(parameters, tmp_path / "parameters.safetensors")
-    result = load_parameters(tmp_path / "parameters.safetensors")
+    save_parameters(
+        cast(serialization.ParameterTree, parameters),
+        tmp_path / "parameters.safetensors",
+    )
+    result = cast(
+        tuple[dict[str, Array | None], list[Array | tuple[()]]],
+        load_parameters(tmp_path / "parameters.safetensors"),
+    )
 
     assert type(result) is tuple
     assert type(result[0]) is dict
@@ -65,7 +85,18 @@ def test_round_trip_preserves_exact_builtin_containers_and_jax_leaves(
     assert type(result[1][1]) is tuple
     assert isinstance(result[0]["kernel"], Array)
     assert result[0]["kernel"].tolist() == [[0.0, 1.0, 2.0], [3.0, 4.0, 5.0]]
-    assert result[1][0].tolist() == [0.0, 1.0]
+    assert cast(Array, result[1][0]).tolist() == [0.0, 1.0]
+    assert _metadata(tmp_path / "parameters.safetensors") == {
+        "microannima.kind": "parameters",
+        "microannima.manifest": (
+            '{"items":[{"items":[["bias",{"type":"none"}],["kernel",'
+            '{"dtype":"F32","name":"tensor_000000","shape":[2,3],'
+            '"type":"tensor"}]],"type":"dict"},{"items":[{"dtype":"F16",'
+            '"name":"tensor_000001","shape":[2],"type":"tensor"},{"items":[],'
+            '"type":"tuple"}],"type":"list"}],"type":"tuple"}'
+        ),
+        "microannima.schema": "1",
+    }
 
 
 def test_manifest_is_canonical_and_dictionary_order_is_deterministic(
@@ -94,11 +125,13 @@ def test_manifest_is_canonical_and_dictionary_order_is_deterministic(
     "dtype",
     [jnp.float16, jnp.bfloat16, jnp.float32],
 )
-def test_round_trip_preserves_supported_dtypes(dtype: Any, tmp_path: Path) -> None:
+def test_round_trip_preserves_supported_dtypes(
+    dtype: DTypeLike, tmp_path: Path
+) -> None:
     value = jnp.array([0, 1], dtype=dtype)
 
     save_parameters(value, tmp_path / "dtype.safetensors")
-    result = load_parameters(tmp_path / "dtype.safetensors")
+    result = cast(Array, load_parameters(tmp_path / "dtype.safetensors"))
 
     assert result.dtype == value.dtype
     assert result.tolist() == value.tolist()
@@ -109,14 +142,16 @@ def test_round_trip_preserves_float64_when_x64_is_enabled(tmp_path: Path) -> Non
         value = jnp.array([0, 1], dtype=jnp.float64)
         save_parameters(value, tmp_path / "x64-dtype.safetensors")
 
-        result = load_parameters(tmp_path / "x64-dtype.safetensors")
+        result = cast(Array, load_parameters(tmp_path / "x64-dtype.safetensors"))
 
     assert result.dtype == value.dtype
     assert result.tolist() == value.tolist()
 
 
 @pytest.mark.parametrize("dtype", [jnp.bool, jnp.int32, jnp.uint32, jnp.complex64])
-def test_save_rejects_unsupported_parameter_dtypes(dtype: Any, tmp_path: Path) -> None:
+def test_save_rejects_unsupported_parameter_dtypes(
+    dtype: DTypeLike, tmp_path: Path
+) -> None:
     value = jnp.array([0, 1], dtype=dtype)
 
     with pytest.raises(InvalidParameterTreeError, match="unsupported tensor dtype"):
@@ -182,7 +217,10 @@ def test_save_rejects_nonportable_parameter_trees(
     parameters: object, tmp_path: Path
 ) -> None:
     with pytest.raises(InvalidParameterTreeError):
-        save_parameters(parameters, tmp_path / "parameters.safetensors")
+        save_parameters(
+            cast(serialization.ParameterTree, parameters),
+            tmp_path / "parameters.safetensors",
+        )
 
 
 def test_save_rejects_custom_pytree_containers(tmp_path: Path) -> None:
@@ -190,7 +228,10 @@ def test_save_rejects_custom_pytree_containers(tmp_path: Path) -> None:
         pass
 
     with pytest.raises(InvalidParameterTreeError, match="exact built-in"):
-        save_parameters(CustomList([jnp.ones(())]), tmp_path / "parameters.safetensors")
+        save_parameters(
+            cast(serialization.ParameterTree, CustomList([jnp.ones(())])),
+            tmp_path / "parameters.safetensors",
+        )
 
 
 @pytest.mark.parametrize(
@@ -213,7 +254,10 @@ def test_save_enforces_structural_limits(
     monkeypatch.setattr(serialization, limit, 1)
 
     with pytest.raises(InvalidParameterTreeError, match=message):
-        save_parameters(value, tmp_path / "parameters.safetensors")
+        save_parameters(
+            cast(serialization.ParameterTree, value),
+            tmp_path / "parameters.safetensors",
+        )
 
 
 def test_load_rejects_oversized_header_before_backend_parsing(tmp_path: Path) -> None:
@@ -377,6 +421,6 @@ def test_save_validation_failure_does_not_touch_existing_destination(
     destination.write_bytes(b"existing")
 
     with pytest.raises(InvalidParameterTreeError):
-        save_parameters(np.ones(()), destination)
+        save_parameters(cast(serialization.ParameterTree, np.ones(())), destination)
 
     assert destination.read_bytes() == b"existing"

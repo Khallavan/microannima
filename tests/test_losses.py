@@ -100,8 +100,12 @@ def test_losses_reject_complex_and_non_numeric_inputs(
     with pytest.raises(TypeError, match=rf"{name} requires real numeric inputs"):
         jax.jit(loss)(complex_values, complex_values)
 
+    invalid = ["not-a-number"]
     with pytest.raises(TypeError):
-        loss(cast(ArrayLike, ["not-a-number"]), cast(ArrayLike, ["not-a-number"]))
+        loss(
+            cast(ArrayLike, cast(object, invalid)),
+            cast(ArrayLike, cast(object, invalid)),
+        )
 
 
 @pytest.mark.parametrize(("name", "loss", "expected"), LOSSES)
@@ -128,8 +132,14 @@ def test_losses_are_pure_and_do_not_mutate_array_like_inputs(
     original_predictions = [row.copy() for row in predictions]
     original_targets = [row.copy() for row in targets]
 
-    first = loss(cast(ArrayLike, predictions), cast(ArrayLike, targets))
-    second = loss(cast(ArrayLike, predictions), cast(ArrayLike, targets))
+    first = loss(
+        cast(ArrayLike, cast(object, predictions)),
+        cast(ArrayLike, cast(object, targets)),
+    )
+    second = loss(
+        cast(ArrayLike, cast(object, predictions)),
+        cast(ArrayLike, cast(object, targets)),
+    )
 
     assert predictions == original_predictions
     assert targets == original_targets
@@ -319,8 +329,14 @@ def test_bce_with_logits_is_deterministic_and_preserves_inputs() -> None:
     original_logits = [row.copy() for row in logits]
     original_targets = [row.copy() for row in targets]
 
-    first = bce_with_logits(cast(ArrayLike, logits), cast(ArrayLike, targets))
-    second = bce_with_logits(cast(ArrayLike, logits), cast(ArrayLike, targets))
+    first = bce_with_logits(
+        cast(ArrayLike, cast(object, logits)),
+        cast(ArrayLike, cast(object, targets)),
+    )
+    second = bce_with_logits(
+        cast(ArrayLike, cast(object, logits)),
+        cast(ArrayLike, cast(object, targets)),
+    )
 
     assert logits == original_logits
     assert targets == original_targets
@@ -544,9 +560,13 @@ def test_cross_entropy_with_logits_is_deterministic_and_preserves_inputs() -> No
     original_logits = [row.copy() for row in logits]
     original_targets = targets.copy()
 
-    first = cross_entropy_with_logits(cast(ArrayLike, logits), cast(ArrayLike, targets))
+    first = cross_entropy_with_logits(
+        cast(ArrayLike, cast(object, logits)),
+        cast(ArrayLike, cast(object, targets)),
+    )
     second = cross_entropy_with_logits(
-        cast(ArrayLike, logits), cast(ArrayLike, targets)
+        cast(ArrayLike, cast(object, logits)),
+        cast(ArrayLike, cast(object, targets)),
     )
 
     assert logits == original_logits

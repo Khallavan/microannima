@@ -4,6 +4,7 @@ from collections.abc import Callable, Sequence
 from typing import NamedTuple
 
 import jax.numpy as jnp
+import numpy as np
 from jax import Array, random
 from jax.typing import ArrayLike, DTypeLike
 
@@ -13,6 +14,7 @@ from microannima.layers import dense, init_dense
 Activation = Callable[[ArrayLike], Array]
 DenseParameters = tuple[Array, Array | None]
 MLPParameters = tuple[DenseParameters, ...]
+_FLOAT32_DTYPE: np.dtype[np.float32] = np.dtype("float32")
 
 
 class DenseConfig(NamedTuple):
@@ -47,7 +49,7 @@ def init_mlp(
     layers: Sequence[DenseConfig],
     /,
     *,
-    dtype: DTypeLike = jnp.float32,
+    dtype: DTypeLike = _FLOAT32_DTYPE,
 ) -> MLPParameters:
     """Initialize an explicit tuple of Dense parameter pairs.
 
@@ -62,7 +64,7 @@ def init_mlp(
     ):
         raise ValueError(f"in_features must be a positive integer, got {in_features!r}")
 
-    resolved_dtype = jnp.dtype(dtype)
+    resolved_dtype: np.dtype = jnp.dtype(dtype)
     if not jnp.issubdtype(resolved_dtype, jnp.floating):
         raise TypeError(
             f"init_mlp dtype must be a real floating-point dtype, got {resolved_dtype}"

@@ -7,6 +7,34 @@ from jax.typing import ArrayLike
 from microannima import optimizers
 
 
+@jax.tree_util.register_pytree_node_class
+class RegisteredParameters:
+    def __init__(self, weight: Array, bias: Array) -> None:
+        self.weight = weight
+        self.bias = bias
+
+    def tree_flatten(self) -> tuple[tuple[Array, Array], None]:
+        return (self.weight, self.bias), None
+
+    @classmethod
+    def tree_unflatten(
+        cls, auxiliary_data: None, children: tuple[Array, Array]
+    ) -> "RegisteredParameters":
+        del auxiliary_data
+        return cls(*children)
+
+
+def test_sgd_accepts_a_custom_registered_jax_pytree() -> None:
+    parameters = RegisteredParameters(jnp.array([1.0, -2.0]), jnp.array(0.5))
+    gradients = RegisteredParameters(jnp.array([0.25, -0.5]), jnp.array(2.0))
+
+    updated = jax.jit(optimizers.sgd)(parameters, gradients, 0.1)
+
+    assert isinstance(updated, RegisteredParameters)
+    assert bool(jnp.allclose(updated.weight, jnp.array([0.975, -1.95])))
+    assert bool(jnp.allclose(updated.bias, jnp.array(0.3)))
+
+
 def test_sgd_updates_matching_parameter_and_gradient_pytrees() -> None:
     parameters = {
         "layer": (

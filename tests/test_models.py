@@ -3,12 +3,14 @@ from typing import cast
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 import pytest
 from jax import Array
 
 from microannima import DenseConfig, identity, init_dense, init_mlp, mlp, relu
 
 Activation = Callable[[jax.typing.ArrayLike], Array]
+_FLOAT32_DTYPE: np.dtype[np.float32] = np.dtype("float32")
 
 
 def test_init_mlp_returns_explicit_deterministic_parameter_tree() -> None:
@@ -31,6 +33,16 @@ def test_init_mlp_returns_explicit_deterministic_parameter_tree() -> None:
     assert first[0][1].shape == (4,)
     assert first[1][0].shape == (4, 2)
     assert first[1][1] is None
+
+
+def test_init_mlp_default_remains_float32_when_x64_is_enabled() -> None:
+    layers = (DenseConfig(4, relu), DenseConfig(2, use_bias=False))
+    with jax.enable_x64(True):
+        first = init_mlp(jax.random.key(7), 3, layers)
+        second = init_mlp(jax.random.key(7), 3, layers, dtype=_FLOAT32_DTYPE)
+
+    assert all(array.dtype == _FLOAT32_DTYPE for array in jax.tree.leaves(first))
+    assert jax.tree.all(jax.tree.map(jnp.array_equal, first, second))
 
 
 def test_mlp_applies_each_activation_immediately_after_its_dense_layer() -> None:

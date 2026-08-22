@@ -2,9 +2,12 @@ from math import sqrt
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 import pytest
 
 from microannima import dense, init_dense
+
+_FLOAT32_DTYPE: np.dtype[np.float32] = np.dtype("float32")
 
 
 def test_dense_applies_kernel_and_bias_to_last_dimension() -> None:
@@ -97,6 +100,17 @@ def test_init_dense_is_deterministic_and_uses_glorot_uniform() -> None:
     assert bool(jnp.array_equal(first_bias, second_bias))
     assert bool(jnp.all(jnp.abs(first_kernel) <= limit))
     assert bool(jnp.array_equal(first_bias, jnp.zeros(5)))
+
+
+def test_init_dense_default_remains_float32_when_x64_is_enabled() -> None:
+    with jax.enable_x64(True):
+        first = init_dense(jax.random.key(7), 3, 5)
+        second = init_dense(jax.random.key(7), 3, 5, dtype=_FLOAT32_DTYPE)
+
+    assert first[0].dtype == _FLOAT32_DTYPE
+    assert first[1] is not None
+    assert first[1].dtype == _FLOAT32_DTYPE
+    assert jax.tree.all(jax.tree.map(jnp.array_equal, first, second))
 
 
 def test_init_dense_supports_explicit_dtype_and_no_bias() -> None:

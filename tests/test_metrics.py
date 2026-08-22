@@ -89,8 +89,9 @@ def test_metrics_reject_complex_and_non_numeric_inputs(
     with pytest.raises(TypeError, match="requires real numeric inputs"):
         jax.jit(metric)(complex_values, complex_values)
 
+    invalid: object = [name]
     with pytest.raises(TypeError):
-        metric(cast(ArrayLike, [name]), cast(ArrayLike, [name]))
+        metric(cast(ArrayLike, invalid), cast(ArrayLike, invalid))
 
 
 @pytest.mark.parametrize(("name", "metric"), METRICS)
