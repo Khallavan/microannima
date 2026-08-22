@@ -10,6 +10,8 @@ NOTEBOOK_DIRECTORY = Path(__file__).resolve().parents[1] / "notebooks"
 @pytest.mark.parametrize(
     "notebook_path",
     [
+        NOTEBOOK_DIRECTORY / "01_xor_quickstart.ipynb",
+        NOTEBOOK_DIRECTORY / "02_nonlinear_regression.ipynb",
         NOTEBOOK_DIRECTORY / "03_binary_classification.ipynb",
         NOTEBOOK_DIRECTORY / "04_iris_multiclass_classification.ipynb",
     ],
