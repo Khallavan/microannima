@@ -36,7 +36,7 @@ def test_classification_notebook_executes_cleanly(notebook_path: Path) -> None:
         cell_type = cell.get("cell_type")
         assert cell_type in {"code", "markdown"}, (
             f"{notebook_path}: notebook cell {cell_index} has unsupported "
-            f"type {cell_type!r}"
+            + f"type {cell_type!r}"
         )
 
         source = cell.get("source")
@@ -48,7 +48,7 @@ def test_classification_notebook_executes_cleanly(notebook_path: Path) -> None:
             for line in source:
                 assert isinstance(line, str), (
                     f"{notebook_path}: notebook cell {cell_index} source must "
-                    "contain strings"
+                    + "contain strings"
                 )
                 source_lines.append(line)
             source_code = "".join(source_lines)
@@ -61,11 +61,11 @@ def test_classification_notebook_executes_cleanly(notebook_path: Path) -> None:
         code_cell_number += 1
         assert cell.get("execution_count", object()) is None, (
             f"{notebook_path}: code cell {code_cell_number} "
-            f"(notebook cell {cell_index}) must have a null execution_count"
+            + f"(notebook cell {cell_index}) must have a null execution_count"
         )
         assert cell.get("outputs") == [], (
             f"{notebook_path}: code cell {code_cell_number} "
-            f"(notebook cell {cell_index}) must have empty outputs"
+            + f"(notebook cell {cell_index}) must have empty outputs"
         )
 
         filename = f"{notebook_path}::cell-{cell_index}"
@@ -75,7 +75,7 @@ def test_classification_notebook_executes_cleanly(notebook_path: Path) -> None:
         except Exception as error:
             raise AssertionError(
                 f"{notebook_path}: code cell {code_cell_number} "
-                f"(notebook cell {cell_index}) failed"
+                + f"(notebook cell {cell_index}) failed"
             ) from error
 
     assert code_cell_number > 0, (

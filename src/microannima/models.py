@@ -35,7 +35,7 @@ def _validate_config(layer: DenseConfig, index: int, /) -> None:
     ):
         raise ValueError(
             "out_features must be a positive integer, "
-            f"got {layer.out_features!r} at layer {index}"
+            + f"got {layer.out_features!r} at layer {index}"
         )
     if not callable(layer.activation):
         raise TypeError(f"activation must be callable at layer {index}")
@@ -106,7 +106,7 @@ def mlp(
     if len(parameters) != len(configuration):
         raise ValueError(
             "mlp parameters and layers must have the same number of entries: "
-            f"got {len(parameters)} parameters and {len(configuration)} layers"
+            + f"got {len(parameters)} parameters and {len(configuration)} layers"
         )
 
     values = jnp.asarray(inputs)
@@ -122,7 +122,7 @@ def mlp(
         if weights.ndim != 2 or weights.shape[1] != layer.out_features:
             raise ValueError(
                 f"mlp parameter kernel at layer {index} must have out_features "
-                f"{layer.out_features}, got shape {weights.shape}"
+                + f"{layer.out_features}, got shape {weights.shape}"
             )
         if layer.use_bias and bias is None:
             raise ValueError(f"mlp layer {index} requires a bias parameter")

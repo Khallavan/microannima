@@ -28,7 +28,7 @@ def _real_floating_leaf(value: ArrayLike, name: str, operation: str) -> Array:
     if not jnp.issubdtype(array.dtype, jnp.floating):
         raise TypeError(
             f"{operation} {name} must contain real floating-point leaves, "
-            f"got dtype {array.dtype}"
+            + f"got dtype {array.dtype}"
         )
     return array
 
@@ -63,7 +63,7 @@ def sgd(
         if parameter_value.shape != gradient_value.shape:
             raise ValueError(
                 "sgd corresponding leaves must have exactly the same shape, "
-                f"got {parameter_value.shape} and {gradient_value.shape}"
+                + f"got {parameter_value.shape} and {gradient_value.shape}"
             )
         return parameter_value - rate * gradient_value
 
@@ -103,7 +103,7 @@ def momentum_sgd(
     ):
         raise ValueError(
             "momentum_sgd parameters, gradients, and state must have identical "
-            "pytree structures"
+            + "pytree structures"
         )
 
     rate = _real_floating_scalar(learning_rate, "learning_rate", "momentum_sgd")
@@ -128,9 +128,9 @@ def momentum_sgd(
         if not (parameter_value.shape == gradient_value.shape == velocity_value.shape):
             raise ValueError(
                 "momentum_sgd corresponding parameter, gradient, and state leaves "
-                "must have exactly the same shape, got "
-                f"{parameter_value.shape}, {gradient_value.shape}, and "
-                f"{velocity_value.shape}"
+                + "must have exactly the same shape, got "
+                + f"{parameter_value.shape}, {gradient_value.shape}, and "
+                + f"{velocity_value.shape}"
             )
         return momentum_value * velocity_value + gradient_value
 

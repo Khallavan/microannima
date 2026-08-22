@@ -90,10 +90,10 @@ def test_round_trip_preserves_exact_builtin_containers_and_jax_leaves(
         "microannima.kind": "parameters",
         "microannima.manifest": (
             '{"items":[{"items":[["bias",{"type":"none"}],["kernel",'
-            '{"dtype":"F32","name":"tensor_000000","shape":[2,3],'
-            '"type":"tensor"}]],"type":"dict"},{"items":[{"dtype":"F16",'
-            '"name":"tensor_000001","shape":[2],"type":"tensor"},{"items":[],'
-            '"type":"tuple"}],"type":"list"}],"type":"tuple"}'
+            + '{"dtype":"F32","name":"tensor_000000","shape":[2,3],'
+            + '"type":"tensor"}]],"type":"dict"},{"items":[{"dtype":"F16",'
+            + '"name":"tensor_000001","shape":[2],"type":"tensor"},{"items":[],'
+            + '"type":"tuple"}],"type":"list"}],"type":"tuple"}'
         ),
         "microannima.schema": "1",
     }
@@ -110,8 +110,8 @@ def test_manifest_is_canonical_and_dictionary_order_is_deterministic(
 
     expected = (
         '{"items":[["a",{"dtype":"F32","name":"tensor_000000",'
-        '"shape":[2],"type":"tensor"}],["z",{"type":"none"}]],'
-        '"type":"dict"}'
+        + '"shape":[2],"type":"tensor"}],["z",{"type":"none"}]],'
+        + '"type":"dict"}'
     )
     assert _metadata(first) == {
         "microannima.kind": "parameters",

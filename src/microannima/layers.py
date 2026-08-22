@@ -32,12 +32,12 @@ def dense(
     if weights.ndim != 2:
         raise ValueError(
             "dense kernel must have shape (in_features, out_features), "
-            f"got shape {weights.shape}"
+            + f"got shape {weights.shape}"
         )
     if values.shape[-1] != weights.shape[0]:
         raise ValueError(
             "dense input feature dimension must match kernel in_features: "
-            f"got inputs shape {values.shape} and kernel shape {weights.shape}"
+            + f"got inputs shape {values.shape} and kernel shape {weights.shape}"
         )
 
     outputs = jnp.matmul(values, weights)
@@ -48,7 +48,7 @@ def dense(
     if offsets.ndim != 1 or offsets.shape[0] != weights.shape[1]:
         raise ValueError(
             f"dense bias must have shape ({weights.shape[1]},), "
-            f"got shape {offsets.shape}"
+            + f"got shape {offsets.shape}"
         )
     return outputs + offsets
 
@@ -79,7 +79,7 @@ def init_dense(
     if not jnp.issubdtype(resolved_dtype, jnp.floating):
         raise TypeError(
             "init_dense dtype must be a real floating-point dtype, "
-            f"got {resolved_dtype}"
+            + f"got {resolved_dtype}"
         )
 
     # Layer dimensions are static, so the Glorot bound is a host scalar.

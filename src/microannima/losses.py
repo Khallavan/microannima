@@ -17,7 +17,7 @@ def _regression_errors(
     if predicted_values.shape != target_values.shape:
         raise ValueError(
             f"{loss} predictions and targets must have exactly the same shape, "
-            f"got {predicted_values.shape} and {target_values.shape}"
+            + f"got {predicted_values.shape} and {target_values.shape}"
         )
     if jnp.iscomplexobj(predicted_values) or jnp.iscomplexobj(target_values):
         raise TypeError(f"{loss} requires real numeric inputs")
@@ -67,8 +67,8 @@ def bce_with_logits(
     if logit_values.shape != target_values.shape:
         raise ValueError(
             "bce_with_logits logits and targets must have "
-            f"exactly the same shape, got {logit_values.shape} and "
-            f"{target_values.shape}"
+            + f"exactly the same shape, got {logit_values.shape} and "
+            + f"{target_values.shape}"
         )
     if jnp.iscomplexobj(logit_values) or jnp.iscomplexobj(target_values):
         raise TypeError("bce_with_logits requires real numeric inputs")
@@ -115,7 +115,7 @@ def cross_entropy_with_logits(
     if target_values.shape != logit_values.shape[:-1]:
         raise ValueError(
             "cross_entropy_with_logits targets must exactly match logits.shape[:-1], "
-            f"got {target_values.shape} and {logit_values.shape[:-1]}"
+            + f"got {target_values.shape} and {logit_values.shape[:-1]}"
         )
     if target_values.size == 0:
         raise ValueError("cross_entropy_with_logits targets must be non-empty")
@@ -124,7 +124,7 @@ def cross_entropy_with_logits(
     if not jnp.issubdtype(target_values.dtype, jnp.integer):
         raise TypeError(
             "cross_entropy_with_logits targets must have a signed or unsigned "
-            "integer dtype"
+            + "integer dtype"
         )
     if not isinstance(target_values, core.Tracer):
         valid_targets = jnp.all((target_values >= 0) & (target_values < classes))
